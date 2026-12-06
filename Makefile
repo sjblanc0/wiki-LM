@@ -1,0 +1,51 @@
+SHELL := /bin/bash
+ROOT := $(CURDIR)
+UV := $(ROOT)/.tools/uv
+export UV_PYTHON_INSTALL_DIR := $(ROOT)/.python
+export UV_CACHE_DIR := $(ROOT)/.uv-cache
+export HF_HOME := $(ROOT)/.cache/hf
+export TOKENIZERS_PARALLELISM := false
+
+# Pinned dataset revision (English Wikipedia dump 20231101).
+REV := b04c8d1ceb2f5cd4588862100d08de323dccfbaa
+
+.PHONY: setup fetch tokenize prepare data train sample test smoke torch-check docker-build docker-train
+
+setup:
+	bash scripts/setup.sh
+
+fetch:
+	$(UV) run wikilm-fetch --revision $(REV) --out data/clean
+
+tokenize:
+	$(UV) run wikilm-tokenize --in data/clean --out data --vocab-size 32768
+
+prepare:
+	$(UV) run wikilm-prepare --in data/clean --out data --tokenizer data/tokenizer.json
+
+data: fetch tokenize prepare
+
+train:
+	$(UV) run wikilm-train --config configs/wiki-100m.toml
+
+sample:
+	$(UV) run wikilm-sample --ckpt checkpoints/wiki-100m/last.pt \
+		--tokenizer data/tokenizer.json --prompt "The history of"
+
+test:
+	$(UV) run pytest -q
+
+smoke:
+	$(UV) run wikilm-train --config configs/smoke-32k.toml --device cpu
+
+torch-check:
+	$(UV) run python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+
+docker-build:
+	docker build -t wikilm:local .
+
+docker-train:
+	docker run --gpus all --rm -it \
+		-v "$(ROOT)/data:/work/data" \
+		-v "$(ROOT)/checkpoints:/work/checkpoints" \
+		wikilm:local uv run wikilm-train --config configs/wiki-100m.toml

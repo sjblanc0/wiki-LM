@@ -1,0 +1,27 @@
+# local toolchain (uv binary, Python, venv, caches) — never commit
+.tools/
+.python/
+.uv-cache/
+.venv/
+.cache/
+
+# large, reproducible artifacts
+data/
+checkpoints/
+
+# local scratch plans
+.plans/
+
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# os / editor
+.DS_Store
+.idea/

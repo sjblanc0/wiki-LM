@@ -1,0 +1,40 @@
+[project]
+name = "wikilm"
+version = "0.1.0"
+description = "From-scratch decoder-only LM pretrained on English Wikipedia"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "torch==2.14.1+cu126",
+  "numpy>=2.0",
+  "tokenizers>=0.20",
+  "huggingface_hub>=0.26",
+  "pyarrow>=17",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+
+[project.scripts]
+wikilm-fetch = "wikilm.fetch:main"
+wikilm-tokenize = "wikilm.tokenize:main"
+wikilm-prepare = "wikilm.prepare:main"
+wikilm-train = "wikilm.train:main"
+wikilm-sample = "wikilm.sample:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wikilm"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

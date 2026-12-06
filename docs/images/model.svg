@@ -1,0 +1,110 @@
+<svg viewBox="0 0 680 840" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="wiki-LM decoder architecture">
+  <rect x="0" y="0" width="680" height="840" fill="#ffffff"/>
+
+  <defs>
+    <marker id="ma" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#57606a"/>
+    </marker>
+    <marker id="mr" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#8250df"/>
+    </marker>
+  </defs>
+
+  <text x="130" y="24" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#1f2328">wiki-LM — decoder (× 12 blocks)</text>
+
+  <!-- 1. input -->
+  <rect x="130" y="40" width="330" height="34" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="61" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">input  idx — B × T (int64)</text>
+
+  <line x1="295" y1="74" x2="295" y2="96" stroke="#57606a" marker-end="url(#ma)"/>
+
+  <!-- 2. embedding -->
+  <rect x="130" y="96" width="330" height="42" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="115" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">tok_emb  32768 × 768</text>
+  <text x="295" y="131" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">tied with lm_head</text>
+
+  <!-- 3. transformer blocks -->
+  <rect x="120" y="170" width="350" height="400" rx="10" fill="none" stroke="#d0d7de"/>
+  <text x="462" y="186" text-anchor="end" font-family="system-ui,sans-serif" font-size="11.5" fill="#57606a">× 12 blocks</text>
+
+  <rect x="130" y="190" width="330" height="28" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="208" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">RMSNorm</text>
+
+  <rect x="130" y="228" width="330" height="118" rx="8" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="295" y="248" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#0969da">Attention</text>
+  <text x="295" y="268" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#1f2328">q, k, v proj → RoPE</text>
+  <text x="295" y="286" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#1f2328">GQA · 12 heads → 4 KV</text>
+  <text x="295" y="304" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#1f2328">SDPA (causal) → o_proj</text>
+  <text x="295" y="322" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">head_dim = 64</text>
+
+  <circle cx="295" cy="362" r="10" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="295" y="367" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">⊕</text>
+
+  <rect x="130" y="380" width="330" height="28" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="398" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">RMSNorm</text>
+
+  <rect x="130" y="418" width="330" height="98" rx="8" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="295" y="438" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1a7f37">MLP · SwiGLU</text>
+  <text x="295" y="458" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#1f2328">w1, w3  768 → 2048</text>
+  <text x="295" y="476" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#1f2328">silu gate</text>
+  <text x="295" y="494" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" fill="#1f2328">w2  2048 → 768</text>
+  <text x="295" y="512" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">ffn = 2048</text>
+
+  <circle cx="295" cy="532" r="10" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="295" y="537" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">⊕</text>
+
+  <!-- main flow arrows -->
+  <line x1="295" y1="138" x2="295" y2="180" stroke="#57606a" marker-end="url(#ma)"/>
+  <line x1="295" y1="180" x2="295" y2="190" stroke="#57606a" marker-end="url(#ma)"/>
+  <line x1="295" y1="372" x2="295" y2="380" stroke="#57606a" marker-end="url(#ma)"/>
+  <line x1="295" y1="542" x2="295" y2="590" stroke="#57606a" marker-end="url(#ma)"/>
+
+  <!-- residual skip connections: branch off the main path, bypass a sub-block, feed the add node -->
+  <path d="M 295 180 H 75 V 362 H 283" fill="none" stroke="#8250df" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#mr)"/>
+  <path d="M 295 372 H 75 V 532 H 283" fill="none" stroke="#8250df" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#mr)"/>
+  <circle cx="295" cy="180" r="3" fill="#57606a"/>
+  <text x="62" y="266" transform="rotate(-90 62 266)" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#8250df">residual</text>
+
+  <!-- 4. final norm -->
+  <rect x="130" y="590" width="330" height="28" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="608" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">RMSNorm (final)</text>
+
+  <line x1="295" y1="618" x2="295" y2="634" stroke="#57606a" marker-end="url(#ma)"/>
+
+  <!-- 5. lm head -->
+  <rect x="130" y="634" width="330" height="42" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="652" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">lm_head  768 × 32768</text>
+  <text x="295" y="668" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">tied with tok_emb</text>
+
+  <line x1="295" y1="676" x2="295" y2="696" stroke="#57606a" marker-end="url(#ma)"/>
+
+  <!-- 6. logits -->
+  <rect x="130" y="696" width="330" height="34" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="295" y="717" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">logits  B × T × 32768</text>
+
+  <line x1="295" y1="730" x2="295" y2="750" stroke="#57606a" marker-end="url(#ma)"/>
+
+  <!-- 7. loss -->
+  <rect x="130" y="750" width="330" height="34" rx="8" fill="#fff8c5" stroke="#bf8700"/>
+  <text x="295" y="771" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">cross-entropy → loss</text>
+
+  <!-- annotations -->
+  <g fill="#57606a" font-family="system-ui,sans-serif" font-size="12">
+    <text x="490" y="117">dim = 768</text>
+    <text x="490" y="133">vocab = 32768</text>
+    <text x="490" y="260">head_dim = 64</text>
+    <text x="490" y="278">GQA 3 : 1</text>
+    <text x="490" y="470">ffn = 2048</text>
+    <text x="490" y="652">tied → 25.2M shared</text>
+    <text x="490" y="712">seq_len T = 1024</text>
+    <text x="490" y="771">≈ 100.7M params</text>
+  </g>
+
+  <!-- legend -->
+  <rect x="130" y="804" width="12" height="12" rx="2" fill="#ddf4ff" stroke="#0969da"/>
+  <text x="148" y="814" font-family="system-ui,sans-serif" font-size="11.5" fill="#1f2328">attention</text>
+  <rect x="230" y="804" width="12" height="12" rx="2" fill="#dafbe1" stroke="#1a7f37"/>
+  <text x="248" y="814" font-family="system-ui,sans-serif" font-size="11.5" fill="#1f2328">MLP (SwiGLU)</text>
+  <line x1="360" y1="810" x2="388" y2="810" stroke="#8250df" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="396" y="814" font-family="system-ui,sans-serif" font-size="11.5" fill="#1f2328">residual skip</text>
+</svg>

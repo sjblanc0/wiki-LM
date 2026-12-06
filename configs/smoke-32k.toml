@@ -1,0 +1,24 @@
+# CPU smoke run on the real 32k-vocab token bins. Verifies the full pipeline + training
+# loop before committing GPU time. Expect step-0 loss ~= ln(32768) ~= 10.4, decreasing.
+
+[model]
+vocab_size = 32768
+dim = 192
+n_layers = 4
+n_heads = 6
+n_kv_heads = 2
+max_seq_len = 256
+
+[train]
+out_dir = "checkpoints/smoke-32k"
+data_dir = "data"
+batch_size = 4
+grad_accum = 2
+max_steps = 100
+warmup_steps = 10
+lr = 1e-3
+eval_interval = 25
+eval_steps = 5
+log_interval = 10
+checkpoint_interval = 100
+compile = false

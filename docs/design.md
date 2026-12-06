@@ -1,0 +1,244 @@
+# wiki-LM - Design
+
+Status: pipeline + model + training loop are implemented and smoke-tested (synthetic
+end-to-end in `pytest`, plus a real-data run on a wikitext shard).
+
+---
+
+## 1. Goal
+
+Train a decoder-only language model from scratch on English Wikipedia
+(`wikimedia/wikipedia`, dump `20231101.en`) using current LLM techniques, on a single
+CUDA GPU (16 GB class). The result is a small, overtrained base model (~100M params) whose
+training is reproducible end to end, plus a short fine-tuning phase that turns it into a
+chat model.
+
+## 2. System overview
+
+![wiki-LM data and training pipeline](images/pipeline.svg)
+
+Each stage is a standalone CLI that writes one artifact to disk; later stages only read
+earlier artifacts. No services, no in-memory handoff, every stage resumable/re-runnable.
+
+## 3. Data ingestion
+
+### 3.1 Fetch + clean — `wikilm-fetch`
+
+- Downloads the pinned HF dataset
+  [`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia) (config
+  `20231101.en`, split `train`) via `hf_hub_download` (resumable, content-addressed). 
+  41 parquet shards ≈ 14 GB. The release is a pre-extracted text dataset built from the 
+  official [Wikimedia dumps](https://dumps.wikimedia.org/enwiki/20231101/) (English Wikipedia,
+  2023-11-01 snapshot); we consume the parquet rather than raw XML.
+- Reads parquet with pyarrow in batches; cleans (collapse whitespace, drop docs < 200
+  chars); writes one JSON object per line → `data/clean/*.jsonl` (≈ 20 GB).
+- Writes `data/clean/manifest.json`: repo, revision, per-shard size/doc/char counts, and
+  whether the download was complete.
+- `--max-shards N --limit-docs M` enable partial runs; the same code path works on any HF
+  parquet dataset (used for the wikitext smoke test).
+
+### 3.2 Tokenizer — `wikilm-tokenize`
+
+- Byte-level BPE, 32,768 vocab including the `<|endoftext|>`, `<|user|>`, `<|assistant|>`,
+  and `<|end|>` special tokens (ids 0–3), trained on a 512 MB sample in deterministic file
+  order (full corpus not needed for a stable vocab). Changing the special-token set after
+  this point invalidates the tokenizer, the token bins, and the pretrained model.
+- `tokenizers` (Rust) `train_from_iterator`; saves `data/tokenizer.json` + metadata.
+- Byte-level guarantees no `<unk>`: every byte maps to a token, so arbitrary text encodes.
+
+### 3.3 Encode — `wikilm-prepare`
+
+- Streams every cleaned doc → `encode_batch` → raw `uint16` ids into `data/train.bin`
+  and `data/val.bin`, appending the EOT token between docs.
+- Split is deterministic: the **first 5,000 docs** become validation, the rest training.
+- `meta.json` records vocab size, EOT id, and exact token counts for each split.
+- `uint16` requires vocab < 65,536 — asserted.
+
+Training reads these bins via `np.memmap` (`src/wikilm/data.py`): each step samples random
+contiguous `seq_len` windows, so the ~6B-token corpus never enters RAM, only micro-batches
+touch memory.
+
+## 4. Model architecture
+
+![wiki-LM decoder architecture](images/model.svg)
+
+Component-by-component explanation (what each term does and why it's used):
+[`arch.md`](arch.md).
+
+| Component | Shape | Params |
+|---|---|---|
+| tok_emb (tied) | 32768 × 768 | 25,165,824 |
+| — per block — | | |
+| q_proj | 768 × 768 | 589,824 |
+| k_proj | 768 × 256 | 196,608 |
+| v_proj | 768 × 256 | 196,608 |
+| o_proj | 768 × 768 | 589,824 |
+| w1 (gate) | 768 × 2048 | 1,572,864 |
+| w3 (up) | 768 × 2048 | 1,572,864 |
+| w2 (down) | 2048 × 768 | 1,572,864 |
+| **block total** | | **6,291,456** |
+| **× 12 blocks** | | 75,497,472 |
+| RMSNorm (25 × 768) | | 19,200 |
+| **Total** | | **≈ 100,682,496** |
+
+Modern architectural choices, all standard for the size class:
+
+- **Pre-norm RMSNorm** (eps 1e-5) — stable deep training, cheaper than LayerNorm.
+- **RoPE** (θ = 10000, interleaved/GPT-NeoX layout) — positional encoding baked into Q/K.
+- **GQA 3:1** — 12 query heads, 4 KV heads; cuts KV cache/attention cost without real loss.
+- **SwiGLU MLP** — 768 → 2048 → 768 with SiLU gating.
+- **Tied embeddings** — lm_head shares tok_emb weights; saves ~25M params, standard below 1B.
+- **Causal SDPA** — `scaled_dot_product_attention(is_causal=True)`; on CUDA this dispatches
+  to the FlashAttention backend.
+
+## 5. Training
+
+`configs/wiki-100m.toml`:
+
+| Hyperparameter | Value |
+|---|---|
+| batch size × grad-accum | 4 × 32 = 131,072 tok/step |
+| sequence length | 1024 |
+| steps | 45,000 (≈ 5.9B tokens ≈ 1 epoch) |
+| optimizer | AdamW (β 0.9/0.95, eps 1e-8) |
+| weight decay | 0.1 on 2-D params, 0 on 1-D |
+| LR schedule | WSD: linear warmup 1000 → constant → sqrt decay last 10% |
+| peak LR / min ratio | 6e-4 / 0.1 |
+| grad clip | 1.0 |
+| precision | bf16 autocast (fp32 on CPU) |
+| compile | `torch.compile` on CUDA |
+| eval | every 1000 steps, 100 deterministic windows |
+| checkpoint | every 1000 steps + `last.pt` (auto-resume) |
+
+`batch_size` is the only VRAM-dependent knob; `grad_accum` compensates so the effective
+batch (`batch × accum × seq` = 131,072 tok/step) and therefore the total token budget stay
+identical on any GPU — only wall-clock changes:
+
+| GPU VRAM | batch_size | grad_accum |
+|---|---|---|
+| 8 GB | 1 | 128 |
+| 12 GB | 2 | 64 |
+| 16 GB | 4 | 32 |
+| 24 GB | 8 | 16 |
+| 40–80 GB | 16–32 | 8–4 |
+
+Keeping the effective batch fixed is what makes runs comparable across hardware. Raising
+`batch_size` on a big GPU only speeds up wall-clock, at the cost of changing training
+dynamics.
+
+Modern techniques: bf16 + FlashAttention backend, weight-decay split, WSD over cosine,
+gradient accumulation as the single-GPU substitute for DDP, `torch.compile`, deterministic
+validation, resumable checkpoints.
+
+The resulting `checkpoints/wiki-100m/last.pt` is the initialization for §6.
+
+## 6. Conversational fine-tuning (SFT)
+
+The base model is a text continuer, not an assistant. A second, much shorter training phase
+turns it into a chat model. **The model architecture does not change** — same weights, same
+forward pass, same diagram (§4). What changes: the tokenizer's special tokens, the training
+data, and which positions contribute to the loss.
+
+### 6.1 Chat template & special tokens
+
+The tokenizer must be trained with four special tokens, in this order (ids are stable):
+
+- `0` — `<|endoftext|>`: document separator (pretraining)
+- `1` — `<|user|>`: user turn marker
+- `2` — `<|assistant|>`: assistant turn marker
+- `3` — `<|end|>`: end of assistant turn
+
+All four fit inside the 32,768 vocab — the BPE merge budget shrinks by 3, and the model's
+embedding matrix and config are unchanged. Changing the special-token set **after** the
+tokenizer is trained changes every token id, which invalidates the tokenizer, the token
+bins, and any model trained on them. Train the final tokenizer once, in phase 1.
+
+Exact template (no separators beyond the tokens):
+
+```text
+<|user|>{user text}<|assistant|>{assistant text}<|end|>
+```
+
+Multi-turn conversations concatenate turns. `<|user|>` and `<|assistant|>` are always
+injected by the template; the only special token the model must learn to emit is
+`<|end|>`, which ends its turn.
+
+### 6.2 Loss masking
+
+`CrossEntropyLoss(ignore_index=-1)` already does the work. For each conversation, tokenize
+the rendered turns, then set labels to the token ids **only** on assistant content and its
+terminating `<|end|>`; set every other label (user text, all markers, prompt) to `-1`. The
+model is trained to answer and stop, never to imitate the user.
+
+### 6.3 Data
+
+- Source: [`HuggingFaceTB/smoltalk`](https://huggingface.co/datasets/HuggingFaceTB/smoltalk),
+  config `smol-magpie-ultra`, revision `5feaf2fd3ffca7c237fc38d1861bc30365d48ffa`,
+  Apache-2.0. Schema: `messages` (list of `{role, content}`), multi-turn; only that column
+  is used.
+- 20,000 conversations (deterministic first N of train shard 0; ~68k per shard), 200 held
+  out for validation. Only the 232 MB first shard is downloaded, into `data/sft/raw/`.
+- Rendered with the phase-1 tokenizer; conversations longer than 1024 tokens are truncated,
+  and ones with no supervised token after truncation are skipped.
+
+### 6.4 Training
+
+- Initialize from `checkpoints/wiki-100m/last.pt` (weights only; fresh optimizer — the
+  pretraining optimizer state is deliberately not reused).
+- AdamW, peak LR 2e-5, 50-step warmup, cosine decay to 10%, 2 epochs, batch 8,
+  grad-accum 4, weight decay 0, grad clip 1.0, bf16 on CUDA.
+- Right-pad with token 0 and label -1; the causal mask means real positions never attend to
+  padding.
+- Output: `checkpoints/wiki-100m-sft/last.pt` and `log.csv` (assistant-token loss only).
+
+### 6.5 Inference
+
+`wikilm-chat` renders the template every turn, keeps the conversation history, samples
+(temperature 0.7, top-k 50, max 256 new tokens), and stops on `<|end|>` (id 3).
+
+![SFT pipeline](images/sft.svg)
+
+## 7. Design decisions & rejected alternatives
+
+1. **Memmap uint16 token bins instead of streaming `datasets` at train time.** A training
+   step never touches the hub or unpacks parquet; all I/O happens once in `prepare`.
+   Cost: ~12 GB extra disk + one extra stage. Rationale: reproducibility and resume.
+2. **Pin torch `2.14.1+cu126`, not the latest cu13 build.** cu126 needs driver ≥ 525;
+   cu13.2 needs ≥ 605. The lower floor maximizes hardware compatibility (525 is the CUDA
+   12 baseline). Cost: one minor version.
+3. **Tied embeddings.** ~20% param saving; standard below 1B params.
+4. **100M on 5.9B tokens (~3× Chinchilla-optimal).** For small models, overtraining is the
+   current quality win, not raw scale (Llama-3 practice).
+5. **WSD over cosine.** Constant-rate throughput with decay only in the final 10%.
+6. **Train the BPE on the corpus (not reuse GPT-2/tiktoken).** Corpus-specific vocab
+   improves token efficiency on Wikipedia text; 512 MB sample is enough for stability.
+
+## 8. Invariants (asserted in code, not just documented)
+
+- `meta.json.vocab_size == model.vocab_size` or `train.py` exits with a clear error.
+- vocab < 65,536 (must fit uint16) or `prepare.py` exits.
+- validation = first 5,000 docs in fixed shard order → deterministic split.
+- checkpoints persist torch *and* NumPy RNG state; written tmp→rename so an interrupt
+  cannot corrupt `last.pt`.
+- The chat template is byte-identical in `sft.py` and `chat.py`; changing it invalidates
+  the SFT model just like changing the tokenizer's special tokens.
+
+## 9. Reproducibility
+
+- Toolchain (uv binary, Python 3.12, wheel cache, venv) all live **inside the project
+  directory** — nothing global.
+- `uv.lock` pins every dependency; the same lock drives an optional digest-pinned
+  `Dockerfile` (`nvidia/cuda:12.8.1-cudnn-devel` by SHA).
+- Dataset pinned to git revision; `manifest.json` records what was actually downloaded.
+- Split order, seeds, and RNG-state checkpoints make the training *methodology* reproducible
+  on any CUDA GPU (driver ≥ 525). Bit-exact weight parity is only guaranteed on the same
+  GPU architecture + driver + software stack — a property of GPU non-determinism, not a
+  project limitation.
+
+## 10. Out of scope (current)
+
+DPO / preference optimization, RLHF, KV-cache sampling, multi-GPU/FSDP, FP8, muP,
+FlashAttention-3, a web/GUI chat front-end, and downstream benchmark suites. The chat
+model is a learning artifact, not a useful assistant: at 100M parameters it will learn the
+shape of dialogue and simple instruction-following, and little else. Evaluation today is
+validation loss/perplexity, samples, and fixed-prompt chat transcripts.
