@@ -74,7 +74,8 @@ Measured ~18 h on the reference 4080 SUPER (~90k tok/s). Checkpoints every 1k st
 `last.pt` resumes automatically. Disk: ~11 GB parquet + ~19 GB JSONL + ~9 GB bins.
 
 `configs/wiki-200m.toml` (`make train size=large`): 15 layers × 1024 dim, 16 / 4 KV heads,
-ffn 2816, 35k steps ≈ 4.59B tokens (one corpus pass), lr 4e-4. ~28 h estimated, ~8–9 GB
+ffn 2816, **70k steps ≈ 9.17B tokens (2 corpus passes)**, lr 4e-4. That is ~2.3× the
+Chinchilla-optimal ~4.1B tokens — deliberate, to minimize loss. ~56 h estimated, ~8–9 GB
 VRAM; output `checkpoints/wiki-200M/`.
 
 ## Docker (optional)

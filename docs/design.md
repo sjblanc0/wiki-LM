@@ -104,8 +104,9 @@ Modern architectural choices, all standard for the size class:
 ## 5. Training
 
 Select the model with `make train size=small` (default, 100M) or `make train size=large`
-(200M). Both use 131,072 tokens/step; the 200M run is one pass over the corpus (35,000
-steps ≈ 4.59B tokens, lr 4e-4, output `checkpoints/wiki-200M/`).
+(200M). Both use 131,072 tokens/step. The 200M run deliberately trains past Chinchilla
+(~4.1B tokens for 203M) to minimize loss: 70,000 steps ≈ 9.17B tokens (2 passes), lr 4e-4,
+output `checkpoints/wiki-200M/`.
 
 `configs/wiki-100m.toml` (the 100M run):
 
@@ -221,8 +222,10 @@ model is trained to answer and stop, never to imitate the user.
    cu13.2 needs ≥ 605. The lower floor maximizes hardware compatibility (525 is the CUDA
    12 baseline). Cost: one minor version.
 3. **Tied embeddings.** ~20% param saving; standard below 1B params.
-4. **100M on 5.9B tokens (~3× Chinchilla-optimal).** For small models, overtraining is the
-   current quality win, not raw scale (Llama-3 practice).
+4. **Overtrain small models: 100M on 5.9B tokens (~3× Chinchilla-optimal), 200M on 9.17B
+   (~2.3×).** For small models, overtraining is the current quality win, not raw scale
+   (Llama-3 practice). Chinchilla reference:
+   [Hoffmann et al., 2022](https://arxiv.org/abs/2203.15556).
 5. **WSD over cosine.** Constant-rate throughput with decay only in the final 10%.
 6. **Train the BPE on the corpus (not reuse GPT-2/tiktoken).** Corpus-specific vocab
    improves token efficiency on Wikipedia text; 512 MB sample is enough for stability.
