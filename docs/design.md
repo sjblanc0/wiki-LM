@@ -61,7 +61,7 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
 ### 3.4 Mix — `wikilm-mix`
 
 - Concatenates the per-source train bins, capping each at `MIX_TOKENS` (default 4.6B) →
-  `data-mix/train.bin` (≈ 9.18B unique tokens, 50/50); val is the concatenation of both
+  `data-mix/train.bin` (≈ 9.15B unique tokens, 50/50); val is the concatenation of both
   per-source val bins.
 - Random window sampling over the mixed bin yields a ~50/50 corpus mix; no duplication
   inside a source.
@@ -116,7 +116,7 @@ Modern architectural choices, all standard for the size class:
 ## 5. Training
 
 Select the model with `make train size=small` (default, 100M) or `make train size=large`
-(200M). Both use 131,072 tokens/step. The 200M run trains one pass over the ~9.18B-token
+(200M). Both use 131,072 tokens/step. The 200M run trains one pass over the ~9.15B-token
 Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla (~4.1B for 203M) — deliberate
 overtraining to minimize loss: 70,000 steps, lr 4e-4, output `checkpoints/wiki-200M/`.
 
@@ -234,7 +234,7 @@ model is trained to answer and stop, never to imitate the user.
    cu13.2 needs ≥ 605. The lower floor maximizes hardware compatibility (525 is the CUDA
    12 baseline). Cost: one minor version.
 3. **Tied embeddings.** ~20% param saving; standard below 1B params.
-4. **Overtrain small models: 100M on 5.9B tokens (~3× Chinchilla-optimal), 200M on ~9.18B
+4. **Overtrain small models: 100M on 5.9B tokens (~3× Chinchilla-optimal), 200M on ~9.15B
    unique mixed tokens (~2.3×).** For small models, overtraining is the current quality
    win, not raw scale (Llama-3 practice). Chinchilla reference:
    [Hoffmann et al., 2022](https://arxiv.org/abs/2203.15556).

@@ -58,7 +58,7 @@
   <!-- mixed bins -->
   <rect x="120" y="570" width="400" height="52" rx="8" fill="#dafbe1" stroke="#1a7f37"/>
   <text x="320" y="592" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1a7f37">data-mix/train.bin</text>
-  <text x="320" y="610" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">≈9.18B unique tokens · val 5k docs/source</text>
+  <text x="320" y="610" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">≈9.15B unique tokens · val 5k docs/source</text>
 
   <line x1="320" y1="622" x2="320" y2="660" stroke="#57606a" marker-end="url(#ma)"/>
 
