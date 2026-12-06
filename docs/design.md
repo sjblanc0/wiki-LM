@@ -99,7 +99,7 @@ Modern architectural choices, all standard for the size class:
 |---|---|
 | batch size × grad-accum | 4 × 32 = 131,072 tok/step |
 | sequence length | 1024 |
-| steps | 45,000 (≈ 5.9B tokens ≈ 1 epoch) |
+| steps | 45,000 (≈ 5.9B tokens, ~1.3 passes over the 4.58B corpus) |
 | optimizer | AdamW (β 0.9/0.95, eps 1e-8) |
 | weight decay | 0.1 on 2-D params, 0 on 1-D |
 | LR schedule | WSD: linear warmup 1000 → constant → sqrt decay last 10% |

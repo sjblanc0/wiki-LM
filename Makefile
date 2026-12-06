@@ -8,6 +8,7 @@ export TOKENIZERS_PARALLELISM := false
 
 # Pinned dataset revision (English Wikipedia dump 20231101).
 REV := b04c8d1ceb2f5cd4588862100d08de323dccfbaa
+WORKERS ?= 8
 
 .PHONY: setup fetch tokenize prepare data train sample sft chat test smoke torch-check docker-build docker-train
 
@@ -21,7 +22,8 @@ tokenize:
 	$(UV) run wikilm-tokenize --in data/clean --out data --vocab-size 32768
 
 prepare:
-	$(UV) run wikilm-prepare --in data/clean --out data --tokenizer data/tokenizer.json
+	$(UV) run wikilm-prepare --in data/clean --out data --tokenizer data/tokenizer.json \
+		--workers $(WORKERS)
 
 data: fetch tokenize prepare
 
