@@ -8,7 +8,7 @@ Decoder-only language models trained from scratch on English Wikipedia, plus a
 | corpus | source | revision | raw |
 |---|---|---|---|
 | Wikipedia | `wikimedia/wikipedia` `20231101.en` | `b04c8d1c…` | ≈14 GB |
-| FineWeb-Edu | `HuggingFaceFW/fineweb-edu` `sample-10BT` | `87f09149…` | ≈11 GB |
+| FineWeb-Edu | `HuggingFaceFW/fineweb-edu` `sample-10BT` | `87f09149...` | ≈13 GB |
 
 Llama-style architecture: pre-norm RMSNorm, RoPE, GQA, SwiGLU, tied embeddings.
 

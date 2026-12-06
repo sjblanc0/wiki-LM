@@ -31,8 +31,8 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
   official [Wikimedia dumps](https://dumps.wikimedia.org/enwiki/20231101/).
 - **FineWeb-Edu:** pinned
   [`HuggingFaceFW/fineweb-edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)
-  config `sample-10BT` at revision `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9`, first 5
-  shards (≈ 11 GB) → `data/clean-fineweb/`. FineWeb files live under `sample/10BT/` and
+  config `sample-10BT` at revision `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9`, first 6
+  shards (≈ 13 GB) -> `data/clean-fineweb/`. FineWeb files live under `sample/10BT/` and
   have no `<split>-` prefix, so `fetch` takes `--prefix` and `--no-split-filter`.
 - Both use `hf_hub_download` (resumable) and the same pyarrow clean (collapse whitespace,
   drop docs < 200 chars) → one JSON object per line; each writes a `manifest.json` with
