@@ -7,6 +7,7 @@
 
 # large, reproducible artifacts
 data/
+data-mix/
 checkpoints/
 
 # local scratch plans

@@ -18,16 +18,18 @@ size ?= small
 ifeq ($(size),small)
 TRAIN_CONFIG := configs/wiki-100m.toml
 SAMPLE_CKPT := checkpoints/wiki-100M/last.pt
+TOKENIZER := data/tokenizer.json
 else ifeq ($(size),large)
 TRAIN_CONFIG := configs/wiki-200m.toml
 SAMPLE_CKPT := checkpoints/wiki-200M/last.pt
+TOKENIZER := data-mix/tokenizer.json
 else
 $(error size must be 'small' or 'large')
 endif
 
 .PHONY: setup fetch fetch-wiki fetch-fineweb tokenize prepare prepare-wiki \
 	prepare-fineweb mix data train sample sft chat test smoke torch-check \
-	docker-build docker-train
+	docker-build docker-train clean
 
 setup:
 	bash scripts/setup.sh
@@ -69,7 +71,7 @@ train:
 
 sample:
 	$(UV) run wikilm-sample --ckpt $(SAMPLE_CKPT) \
-		--tokenizer data/tokenizer.json --prompt "The history of"
+		--tokenizer $(TOKENIZER) --prompt "The history of"
 
 sft:
 	$(UV) run wikilm-sft --config configs/sft.toml
@@ -95,3 +97,15 @@ docker-train:
 		-v "$(ROOT)/data:/work/data" \
 		-v "$(ROOT)/checkpoints:/work/checkpoints" \
 		wikilm:local uv run wikilm-train --config $(TRAIN_CONFIG)
+
+# Remove generated data, checkpoints, and caches. Keeps the local toolchain
+# (.tools/.python/.uv-cache/.venv) so `make setup` is not required afterwards.
+# Refuses while a wiki-LM process is running.
+clean:
+	@if pgrep -f '[w]ikilm-(train|fetch|prepare|mix|tokenize|sft|chat|sample)' >/dev/null; then \
+		echo "refusing to clean: a wiki-LM data/training process is running"; exit 1; fi
+	@echo "removing data/, checkpoints/, and caches (local toolchain kept)"
+	rm -rf data checkpoints .cache .pytest_cache .ruff_cache .mypy_cache
+	find src tests scripts -type d -name __pycache__ -prune -exec rm -rf {} +
+	find src tests scripts -name '*.pyc' -delete
+	@echo "clean done"

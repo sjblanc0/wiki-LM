@@ -72,6 +72,11 @@ make sample         # generate from the latest checkpoint
 `data/raw/`. Use `--max-shards N --limit-docs M` on `wikilm-fetch` for a fast real-data
 check (e.g. `--max-shards 1 --limit-docs 20000`).
 
+## Cleanup
+`make clean` removes `data/`, `checkpoints/`, and local caches (`.cache`,
+`__pycache__`, `.pytest_cache`). It refuses while a wiki-LM data/training process is
+running. The local toolchain (`.venv`, `.tools`, `.python`, `.uv-cache`) is left intact.
+
 ## Training budget
 
 `configs/wiki-100m.toml` (default): 12 layers × 768 dim, 12 heads / 4 KV heads, 1024 ctx,
