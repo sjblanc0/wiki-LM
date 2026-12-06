@@ -7,6 +7,10 @@ from pathlib import Path
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 EOT = "<|endoftext|>"
+USER = "<|user|>"
+ASSISTANT = "<|assistant|>"
+END = "<|end|>"
+SPECIAL_TOKENS = [EOT, USER, ASSISTANT, END]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -45,7 +49,7 @@ def main(argv: list[str] | None = None) -> None:
     trainer = trainers.BpeTrainer(
         vocab_size=args.vocab_size,
         min_frequency=args.min_frequency,
-        special_tokens=[EOT],
+        special_tokens=SPECIAL_TOKENS,
         initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
         show_progress=True,
     )
@@ -55,7 +59,10 @@ def main(argv: list[str] | None = None) -> None:
     out.mkdir(parents=True, exist_ok=True)
     tok_path = out / "tokenizer.json"
     tok.save(str(tok_path))
-    print(f"vocab={tok.get_vocab_size()} eot_id={tok.token_to_id(EOT)} -> {tok_path}")
+    print(
+        f"vocab={tok.get_vocab_size()} "
+        f"ids={[tok.token_to_id(t) for t in SPECIAL_TOKENS]} -> {tok_path}"
+    )
 
 
 if __name__ == "__main__":

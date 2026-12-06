@@ -1,0 +1,28 @@
+# SFT: fine-tune the base checkpoint on SmolTalk conversations.
+# The tokenizer must already have chat special tokens (ids 0-3); see phase 1.
+
+[sft]
+base_ckpt = "checkpoints/wiki-100m/last.pt"
+tokenizer = "data/tokenizer.json"
+data_dir = "data/sft"
+out_dir = "checkpoints/wiki-100m-sft"
+repo = "HuggingFaceTB/smoltalk"
+revision = "5feaf2fd3ffca7c237fc38d1861bc30365d48ffa"
+config = "smol-magpie-ultra"
+shard = "data/smol-magpie-ultra/train-00000-of-00006.parquet"
+limit = 20000
+val_docs = 200
+max_seq_len = 1024
+batch_size = 8
+grad_accum = 4
+epochs = 2
+lr = 2e-5
+min_lr_ratio = 0.1
+warmup_steps = 50
+weight_decay = 0.0
+grad_clip = 1.0
+eval_interval = 100
+eval_steps = 20
+log_interval = 10
+compile = false
+seed = 1337

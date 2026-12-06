@@ -9,7 +9,7 @@ export TOKENIZERS_PARALLELISM := false
 # Pinned dataset revision (English Wikipedia dump 20231101).
 REV := b04c8d1ceb2f5cd4588862100d08de323dccfbaa
 
-.PHONY: setup fetch tokenize prepare data train sample test smoke torch-check docker-build docker-train
+.PHONY: setup fetch tokenize prepare data train sample sft chat test smoke torch-check docker-build docker-train
 
 setup:
 	bash scripts/setup.sh
@@ -31,6 +31,13 @@ train:
 sample:
 	$(UV) run wikilm-sample --ckpt checkpoints/wiki-100m/last.pt \
 		--tokenizer data/tokenizer.json --prompt "The history of"
+
+sft:
+	$(UV) run wikilm-sft --config configs/sft.toml
+
+chat:
+	$(UV) run wikilm-chat --ckpt checkpoints/wiki-100m-sft/last.pt \
+		--tokenizer data/tokenizer.json
 
 test:
 	$(UV) run pytest -q

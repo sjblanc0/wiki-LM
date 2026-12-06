@@ -25,6 +25,8 @@ wikilm-tokenize = "wikilm.tokenize:main"
 wikilm-prepare = "wikilm.prepare:main"
 wikilm-train = "wikilm.train:main"
 wikilm-sample = "wikilm.sample:main"
+wikilm-sft = "wikilm.sft:main"
+wikilm-chat = "wikilm.chat:main"
 
 [build-system]
 requires = ["hatchling"]
