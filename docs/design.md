@@ -65,6 +65,16 @@ touch memory.
 Component-by-component explanation (what each term does and why it's used):
 [`arch.md`](arch.md).
 
+Two sizes share this architecture (the diagram and parameter table below are the 100M
+variant):
+
+| config | dim | layers | heads / KV | ffn | params | output |
+|---|---|---|---|---|---|---|
+| `configs/wiki-100m.toml` | 768 | 12 | 12 / 4 | 2048 | ≈100.7M | `checkpoints/wiki-100M` |
+| `configs/wiki-200m.toml` | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M | `checkpoints/wiki-200M` |
+
+The 100M parameter table:
+
 | Component | Shape | Params |
 |---|---|---|
 | tok_emb (tied) | 32768 × 768 | 25,165,824 |
@@ -93,7 +103,11 @@ Modern architectural choices, all standard for the size class:
 
 ## 5. Training
 
-`configs/wiki-100m.toml`:
+Select the model with `make train size=small` (default, 100M) or `make train size=large`
+(200M). Both use 131,072 tokens/step; the 200M run is one pass over the corpus (35,000
+steps ≈ 4.59B tokens, lr 4e-4, output `checkpoints/wiki-200M/`).
+
+`configs/wiki-100m.toml` (the 100M run):
 
 | Hyperparameter | Value |
 |---|---|
@@ -130,7 +144,7 @@ Modern techniques: bf16 + FlashAttention backend, weight-decay split, WSD over c
 gradient accumulation as the single-GPU substitute for DDP, `torch.compile`, deterministic
 validation, resumable checkpoints.
 
-The resulting `checkpoints/wiki-100m/last.pt` is the initialization for §6.
+The resulting `checkpoints/wiki-100M/last.pt` is the initialization for §6.
 
 ## 6. Conversational fine-tuning (SFT)
 
@@ -183,13 +197,13 @@ model is trained to answer and stop, never to imitate the user.
 
 ### 6.4 Training
 
-- Initialize from `checkpoints/wiki-100m/last.pt` (weights only; fresh optimizer — the
+- Initialize from `checkpoints/wiki-100M/last.pt` (weights only; fresh optimizer — the
   pretraining optimizer state is deliberately not reused).
 - AdamW, peak LR 2e-5, 50-step warmup, cosine decay to 10%, 2 epochs, batch 8,
   grad-accum 4, weight decay 0, grad clip 1.0, bf16 on CUDA.
 - Right-pad with token 0 and label -1; the causal mask means real positions never attend to
   padding.
-- Output: `checkpoints/wiki-100m-sft/last.pt` and `log.csv` (assistant-token loss only).
+- Output: `checkpoints/wiki-100M-sft/last.pt` and `log.csv` (assistant-token loss only).
 
 ### 6.5 Inference
 

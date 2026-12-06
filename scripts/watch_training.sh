@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Wait for the base training run to reach the target step, then notify.
-# Usage: scripts/watch_training.sh [target_step]
+# Wait for a training run to reach the target step, then notify.
+# Usage: scripts/watch_training.sh [target_step] [log_csv]
 # Env: WIKILM_NOTIFY=0 disables desktop notifications; WIKILM_POLL=seconds.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 TARGET="${1:-45000}"
-LOG="checkpoints/wiki-100m/log.csv"
+LOG="${2:-checkpoints/wiki-100M/log.csv}"
 
 notify() {
   if [[ "${WIKILM_NOTIFY:-1}" == "1" ]] && command -v notify-send >/dev/null 2>&1; then
@@ -22,7 +22,7 @@ while true; do
     step=${step:-0}
   fi
   if (( step >= TARGET - 1 )); then
-    echo "training reached step $step (target $TARGET)"
+    echo "training reached step $step (target $TARGET) in $LOG"
     notify "Training finished at step $step" normal
     exit 0
   fi

@@ -1,11 +1,13 @@
 # SFT: fine-tune the base checkpoint on SmolTalk conversations.
+# For the 200M run, override base_ckpt -> checkpoints/wiki-200M/last.pt and
+# out_dir -> checkpoints/wiki-200M-sft.
 # The tokenizer must already have chat special tokens (ids 0-3); see phase 1.
 
 [sft]
-base_ckpt = "checkpoints/wiki-100m/last.pt"
+base_ckpt = "checkpoints/wiki-100M/last.pt"
 tokenizer = "data/tokenizer.json"
 data_dir = "data/sft"
-out_dir = "checkpoints/wiki-100m-sft"
+out_dir = "checkpoints/wiki-100M-sft"
 repo = "HuggingFaceTB/smoltalk"
 revision = "5feaf2fd3ffca7c237fc38d1861bc30365d48ffa"
 config = "smol-magpie-ultra"

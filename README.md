@@ -57,7 +57,7 @@ make test           # synthetic end-to-end pipeline, CPU, seconds
 make fetch          # ~14 GB download + clean  (data/clean/*.jsonl)
 make tokenize       # byte-level BPE, 32k vocab, 512 MB sample
 make prepare        # uint16 tokens → data/train.bin, data/val.bin (~10 GB)
-make train          # configs/wiki-100m.toml
+make train          # 100M default; append size=large for 200M
 make sample         # generate from the latest checkpoint
 ```
 
@@ -67,11 +67,15 @@ check (e.g. `--max-shards 1 --limit-docs 20000`).
 
 ## Training budget
 
-`configs/wiki-100m.toml`: 12 layers × 768 dim, 12 heads / 4 KV heads, 1024 ctx,
+`configs/wiki-100m.toml` (default): 12 layers × 768 dim, 12 heads / 4 KV heads, 1024 ctx,
 batch 4 × accum 32 = 131k tokens/step, 45k steps ≈ 5.9B tokens (~1.3 passes over 4.58B).
 
-Estimated 36–48 h on the reference 4080 SUPER at 35–45k tok/s. Checkpoints every 1k steps;
-`last.pt` resumes automatically. Disk: ~14 GB parquet + ~20 GB JSONL + ~12 GB bins.
+Measured ~18 h on the reference 4080 SUPER (~90k tok/s). Checkpoints every 1k steps;
+`last.pt` resumes automatically. Disk: ~11 GB parquet + ~19 GB JSONL + ~9 GB bins.
+
+`configs/wiki-200m.toml` (`make train size=large`): 15 layers × 1024 dim, 16 / 4 KV heads,
+ffn 2816, 35k steps ≈ 4.59B tokens (one corpus pass), lr 4e-4. ~28 h estimated, ~8–9 GB
+VRAM; output `checkpoints/wiki-200M/`.
 
 ## Docker (optional)
 

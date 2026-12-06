@@ -1,7 +1,7 @@
-# ~100M params (12x768, GQA 3:1, tied embeddings), ~5.9B tokens = ~1 epoch of enwiki.
+# ~100M params (12x768, GQA 3:1, tied embeddings), ~5.9B tokens ≈ 1.3 passes over enwiki.
 # Hardware-portable: runs on any CUDA GPU (driver >= 525). The 4080 SUPER figure below
 # is wall-clock on the reference machine, not a requirement.
-# Estimated 36-48 h on a 4080 SUPER at 35-45k tok/s.
+# Measured ~18 h on the reference 4080 SUPER (~90k tok/s).
 
 [model]
 vocab_size = 32768
@@ -17,7 +17,7 @@ tie_embeddings = true
 dropout = 0.0
 
 [train]
-out_dir = "checkpoints/wiki-100m"
+out_dir = "checkpoints/wiki-100M"
 data_dir = "data"
 # batch_size is the only VRAM knob; keep batch*grad_accum*max_seq_len = 131,072 constant
 # so the token budget is identical on any GPU. VRAM -> batch_size: 8GB=1, 12GB=2, 16GB=4,
