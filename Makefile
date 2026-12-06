@@ -6,8 +6,11 @@ export UV_CACHE_DIR := $(ROOT)/.uv-cache
 export HF_HOME := $(ROOT)/.cache/hf
 export TOKENIZERS_PARALLELISM := false
 
-# Pinned dataset revision (English Wikipedia dump 20231101).
+# Pinned dataset revisions.
 REV := b04c8d1ceb2f5cd4588862100d08de323dccfbaa
+FINEWEB_REV := 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
+FINEWEB_SHARDS ?= 5
+MIX_TOKENS ?= 4600000000
 WORKERS ?= 8
 
 # Training size: `make train size=small` (100M, default) or `size=large` (200M).
@@ -22,20 +25,42 @@ else
 $(error size must be 'small' or 'large')
 endif
 
-.PHONY: setup fetch tokenize prepare data train sample sft chat test smoke torch-check docker-build docker-train
+.PHONY: setup fetch fetch-wiki fetch-fineweb tokenize prepare prepare-wiki \
+	prepare-fineweb mix data train sample sft chat test smoke torch-check \
+	docker-build docker-train
 
 setup:
 	bash scripts/setup.sh
 
-fetch:
-	$(UV) run wikilm-fetch --revision $(REV) --out data/clean
+fetch: fetch-wiki fetch-fineweb
+
+fetch-wiki:
+	test -f data/clean/manifest.json || \
+		$(UV) run wikilm-fetch --revision $(REV) --out data/clean
+
+fetch-fineweb:
+	test -f data/clean-fineweb/manifest.json || \
+		$(UV) run wikilm-fetch --repo HuggingFaceFW/fineweb-edu --config sample-10BT \
+			--prefix sample/10BT/ --no-split-filter --revision $(FINEWEB_REV) \
+			--max-shards $(FINEWEB_SHARDS) --out data/clean-fineweb
 
 tokenize:
-	$(UV) run wikilm-tokenize --in data/clean --out data --vocab-size 32768
+	$(UV) run wikilm-tokenize --in data/clean --in data/clean-fineweb \
+		--out data-mix --vocab-size 32768
 
-prepare:
-	$(UV) run wikilm-prepare --in data/clean --out data --tokenizer data/tokenizer.json \
-		--workers $(WORKERS)
+prepare: prepare-wiki prepare-fineweb mix
+
+prepare-wiki:
+	$(UV) run wikilm-prepare --in data/clean --out data/wiki \
+		--tokenizer data-mix/tokenizer.json --workers $(WORKERS)
+
+prepare-fineweb:
+	$(UV) run wikilm-prepare --in data/clean-fineweb --out data/fineweb \
+		--tokenizer data-mix/tokenizer.json --workers $(WORKERS)
+
+mix:
+	$(UV) run wikilm-mix --in data/wiki --in data/fineweb --out data-mix \
+		--tokens $(MIX_TOKENS) --tokenizer data-mix/tokenizer.json
 
 data: fetch tokenize prepare
 

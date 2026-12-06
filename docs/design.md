@@ -24,39 +24,51 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
 
 ### 3.1 Fetch + clean — `wikilm-fetch`
 
-- Downloads the pinned HF dataset
+- **Wikipedia:** pinned
   [`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia) (config
-  `20231101.en`, split `train`) via `hf_hub_download` (resumable, content-addressed). 
-  41 parquet shards ≈ 14 GB. The release is a pre-extracted text dataset built from the 
-  official [Wikimedia dumps](https://dumps.wikimedia.org/enwiki/20231101/) (English Wikipedia,
-  2023-11-01 snapshot); we consume the parquet rather than raw XML.
-- Reads parquet with pyarrow in batches; cleans (collapse whitespace, drop docs < 200
-  chars); writes one JSON object per line → `data/clean/*.jsonl` (≈ 20 GB).
-- Writes `data/clean/manifest.json`: repo, revision, per-shard size/doc/char counts, and
-  whether the download was complete.
+  `20231101.en`) at revision `b04c8d1ceb2f5cd4588862100d08de323dccfbaa`, 41 parquet
+  shards ≈ 14 GB → `data/clean/` (≈ 19 GB JSONL, 6.08M docs). Pre-extracted text from the
+  official [Wikimedia dumps](https://dumps.wikimedia.org/enwiki/20231101/).
+- **FineWeb-Edu:** pinned
+  [`HuggingFaceFW/fineweb-edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)
+  config `sample-10BT` at revision `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9`, first 5
+  shards (≈ 11 GB) → `data/clean-fineweb/`. FineWeb files live under `sample/10BT/` and
+  have no `<split>-` prefix, so `fetch` takes `--prefix` and `--no-split-filter`.
+- Both use `hf_hub_download` (resumable) and the same pyarrow clean (collapse whitespace,
+  drop docs < 200 chars) → one JSON object per line; each writes a `manifest.json` with
+  repo/revision/doc/char counts.
 - `--max-shards N --limit-docs M` enable partial runs; the same code path works on any HF
-  parquet dataset (used for the wikitext smoke test).
+  parquet dataset.
 
 ### 3.2 Tokenizer — `wikilm-tokenize`
 
-- Byte-level BPE, 32,768 vocab including the `<|endoftext|>`, `<|user|>`, `<|assistant|>`,
-  and `<|end|>` special tokens (ids 0–3), trained on a 512 MB sample in deterministic file
-  order (full corpus not needed for a stable vocab). Changing the special-token set after
-  this point invalidates the tokenizer, the token bins, and the pretrained model.
-- `tokenizers` (Rust) `train_from_iterator`; saves `data/tokenizer.json` + metadata.
-- Byte-level guarantees no `<unk>`: every byte maps to a token, so arbitrary text encodes.
+- Samples 256 MB from each cleaned corpus (512 MB total) → byte-level BPE, 32,768 vocab
+  including `<|endoftext|>`, `<|user|>`, `<|assistant|>`, `<|end|>` (ids 0–3).
+- Writes `data-mix/tokenizer.json`. The 100M model used the Wikipedia-only
+  `data/tokenizer.json`; the 200M uses the mixed tokenizer.
+- Changing the special-token set after this point invalidates the tokenizer, the token
+  bins, and the pretrained model.
 
-### 3.3 Encode — `wikilm-prepare`
+### 3.3 Encode — `wikilm-prepare` (per source)
 
-- Streams every cleaned doc → `encode_batch` → raw `uint16` ids into `data/train.bin`
-  and `data/val.bin`, appending the EOT token between docs.
-- Split is deterministic: the **first 5,000 docs** become validation, the rest training.
-- `meta.json` records vocab size, EOT id, and exact token counts for each split.
+- Runs once per corpus with the mixed tokenizer: `data/clean → data/wiki` and
+  `data/clean-fineweb → data/fineweb`.
+- Each output has `train.bin`/`val.bin` (uint16) + `meta.json`; the **first 5,000 docs per
+  source** become validation.
+- Parallel per-shard encoding (`--workers 8`), resumable per shard via done markers.
 - `uint16` requires vocab < 65,536 — asserted.
 
-Training reads these bins via `np.memmap` (`src/wikilm/data.py`): each step samples random
-contiguous `seq_len` windows, so the ~6B-token corpus never enters RAM, only micro-batches
-touch memory.
+### 3.4 Mix — `wikilm-mix`
+
+- Concatenates the per-source train bins, capping each at `MIX_TOKENS` (default 4.6B) →
+  `data-mix/train.bin` (≈ 9.18B unique tokens, 50/50); val is the concatenation of both
+  per-source val bins.
+- Random window sampling over the mixed bin yields a ~50/50 corpus mix; no duplication
+  inside a source.
+- `data-mix/meta.json` records total and per-source token counts; `train.py` checks vocab.
+
+Training reads the mixed bins via `np.memmap` (`src/wikilm/data.py`): each step samples
+random contiguous `seq_len` windows, so the ~9B-token corpus never enters RAM.
 
 ## 4. Model architecture
 
@@ -104,9 +116,9 @@ Modern architectural choices, all standard for the size class:
 ## 5. Training
 
 Select the model with `make train size=small` (default, 100M) or `make train size=large`
-(200M). Both use 131,072 tokens/step. The 200M run deliberately trains past Chinchilla
-(~4.1B tokens for 203M) to minimize loss: 70,000 steps ≈ 9.17B tokens (2 passes), lr 4e-4,
-output `checkpoints/wiki-200M/`.
+(200M). Both use 131,072 tokens/step. The 200M run trains one pass over the ~9.18B-token
+Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla (~4.1B for 203M) — deliberate
+overtraining to minimize loss: 70,000 steps, lr 4e-4, output `checkpoints/wiki-200M/`.
 
 `configs/wiki-100m.toml` (the 100M run):
 
@@ -222,9 +234,9 @@ model is trained to answer and stop, never to imitate the user.
    cu13.2 needs ≥ 605. The lower floor maximizes hardware compatibility (525 is the CUDA
    12 baseline). Cost: one minor version.
 3. **Tied embeddings.** ~20% param saving; standard below 1B params.
-4. **Overtrain small models: 100M on 5.9B tokens (~3× Chinchilla-optimal), 200M on 9.17B
-   (~2.3×).** For small models, overtraining is the current quality win, not raw scale
-   (Llama-3 practice). Chinchilla reference:
+4. **Overtrain small models: 100M on 5.9B tokens (~3× Chinchilla-optimal), 200M on ~9.18B
+   unique mixed tokens (~2.3×).** For small models, overtraining is the current quality
+   win, not raw scale (Llama-3 practice). Chinchilla reference:
    [Hoffmann et al., 2022](https://arxiv.org/abs/2203.15556).
 5. **WSD over cosine.** Constant-rate throughput with decay only in the final 10%.
 6. **Train the BPE on the corpus (not reuse GPT-2/tiktoken).** Corpus-specific vocab
@@ -246,7 +258,8 @@ model is trained to answer and stop, never to imitate the user.
   directory** — nothing global.
 - `uv.lock` pins every dependency; the same lock drives an optional digest-pinned
   `Dockerfile` (`nvidia/cuda:12.8.1-cudnn-devel` by SHA).
-- Dataset pinned to git revision; `manifest.json` records what was actually downloaded.
+- Datasets pinned to git revisions (Wikipedia `b04c8d1c…`, FineWeb-Edu `87f09149…`);
+  each `manifest.json` records what was downloaded.
 - Split order, seeds, and RNG-state checkpoints make the training *methodology* reproducible
   on any CUDA GPU (driver ≥ 525). Bit-exact weight parity is only guaranteed on the same
   GPU architecture + driver + software stack — a property of GPU non-determinism, not a

@@ -1,7 +1,8 @@
 # ~203M params (15 layers x 1024 dim, GQA 4:1, tied embeddings).
-# 70,000 steps x 131,072 tok/step = 9.17B tokens = 2 passes over the 4.58B corpus.
-# Chinchilla-optimal for 203M is ~4.1B tokens; we deliberately train ~2.3x that to
-# minimize loss. ~56 h on the reference 4080 SUPER; ~8-9 GB VRAM at batch 4 x 1024.
+# Trained on a 50/50 Wikipedia + FineWeb-Edu mix: ~9.2B unique tokens, one pass.
+# 70,000 steps x 131,072 tok/step = 9.17B tokens. Chinchilla-optimal for 203M is
+# ~4.1B tokens; we deliberately train ~2.2x that to minimize loss. ~56 h on the
+# reference 4080 SUPER; ~8-9 GB VRAM at batch 4 x 1024.
 # On a smaller GPU: batch_size 2 / grad_accum 64 keeps 131,072 tok/step.
 
 [model]
@@ -19,7 +20,7 @@ dropout = 0.0
 
 [train]
 out_dir = "checkpoints/wiki-200M"
-data_dir = "data"
+data_dir = "data-mix"
 batch_size = 4
 grad_accum = 32
 max_steps = 70000

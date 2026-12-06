@@ -1,8 +1,14 @@
 # wiki-LM
 
-Decoder-only language model trained from scratch on English Wikipedia
-([`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia), dump
-`20231101.en`, 41 parquet shards ≈ 14 GB → ~4.6B tokens).
+Decoder-only language models trained from scratch on English Wikipedia, plus a
+[`FineWeb-Edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) mix for the
+200M variant. Wikipedia is 41 parquet shards ≈ 14 GB → ~4.6B tokens; the 200M mix is
+~9.2B unique tokens.
+
+| corpus | source | revision | raw |
+|---|---|---|---|
+| Wikipedia | `wikimedia/wikipedia` `20231101.en` | `b04c8d1c…` | ≈14 GB |
+| FineWeb-Edu | `HuggingFaceFW/fineweb-edu` `sample-10BT` | `87f09149…` | ≈11 GB |
 
 Llama-style architecture: pre-norm RMSNorm, RoPE, GQA, SwiGLU, tied embeddings.
 
@@ -54,10 +60,11 @@ Nothing is installed outside this directory:
 make setup          # uv + python + venv, all local
 make test           # synthetic end-to-end pipeline, CPU, seconds
 
-make fetch          # ~14 GB download + clean  (data/clean/*.jsonl)
-make tokenize       # byte-level BPE, 32k vocab, 512 MB sample
-make prepare        # uint16 tokens → data/train.bin, data/val.bin (~10 GB)
-make train          # 100M default; append size=large for 200M
+make fetch          # Wikipedia + FineWeb-Edu (~25 GB raw)
+make tokenize       # mixed 512 MB byte-BPE → data-mix/tokenizer.json
+make prepare        # per-source bins + data-mix (~9.2B tokens)
+make train          # 100M (Wikipedia bins in data/)
+make train size=large   # 200M (mixed bins in data-mix/)
 make sample         # generate from the latest checkpoint
 ```
 
@@ -71,12 +78,13 @@ check (e.g. `--max-shards 1 --limit-docs 20000`).
 batch 4 × accum 32 = 131k tokens/step, 45k steps ≈ 5.9B tokens (~1.3 passes over 4.58B).
 
 Measured ~18 h on the reference 4080 SUPER (~90k tok/s). Checkpoints every 1k steps;
-`last.pt` resumes automatically. Disk: ~11 GB parquet + ~19 GB JSONL + ~9 GB bins.
+`last.pt` resumes automatically. Disk: ~22 GB parquet + ~37 GB JSONL + ~18 GB
+per-source bins + ~18 GB mixed.
 
 `configs/wiki-200m.toml` (`make train size=large`): 15 layers × 1024 dim, 16 / 4 KV heads,
-ffn 2816, **70k steps ≈ 9.17B tokens (2 corpus passes)**, lr 4e-4. That is ~2.3× the
-Chinchilla-optimal ~4.1B tokens — deliberate, to minimize loss. ~56 h estimated, ~8–9 GB
-VRAM; output `checkpoints/wiki-200M/`.
+ffn 2816, **70k steps ≈ 9.17B tokens — one pass over the 50/50 Wikipedia + FineWeb-Edu
+mix**, lr 4e-4. That is ~2.2× the Chinchilla-optimal ~4.1B tokens — deliberate, to
+minimize loss. ~56 h estimated, ~8–9 GB VRAM; output `checkpoints/wiki-200M/`.
 
 ## Docker (optional)
 

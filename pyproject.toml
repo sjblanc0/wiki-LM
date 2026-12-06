@@ -23,6 +23,7 @@ torch = { index = "pytorch-cu126" }
 wikilm-fetch = "wikilm.fetch:main"
 wikilm-tokenize = "wikilm.tokenize:main"
 wikilm-prepare = "wikilm.prepare:main"
+wikilm-mix = "wikilm.mix:main"
 wikilm-train = "wikilm.train:main"
 wikilm-sample = "wikilm.sample:main"
 wikilm-sft = "wikilm.sft:main"

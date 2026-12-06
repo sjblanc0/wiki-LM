@@ -40,6 +40,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--repo", default=DEFAULT_REPO)
     ap.add_argument("--config", default=DEFAULT_CONFIG)
     ap.add_argument("--split", default="train")
+    ap.add_argument("--prefix", default=None, help="path prefix in the repo (default: <config>/)")
+    ap.add_argument("--no-split-filter", action="store_true", help="don't require '<split>-' in file names")
     ap.add_argument("--revision", default=DEFAULT_REVISION)
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--out", default="data/clean")
@@ -54,15 +56,16 @@ def main(argv: list[str] | None = None) -> None:
 
     api = HfApi()
     all_files = api.list_repo_files(args.repo, repo_type="dataset", revision=args.revision)
+    prefix = args.prefix or f"{args.config}/"
     files = sorted(
         f
         for f in all_files
-        if f.startswith(f"{args.config}/")
+        if f.startswith(prefix)
         and f.endswith(".parquet")
-        and f"/{args.split}-" in f
+        and (args.no_split_filter or f"/{args.split}-" in f)
     )
     if not files:
-        raise SystemExit(f"no parquet under {args.config}/ matching split={args.split}")
+        raise SystemExit(f"no parquet under {prefix} (split={args.split})")
     if args.max_shards:
         files = files[: args.max_shards]
     print(f"{len(files)} parquet shard(s) from {args.repo}@{args.revision[:12]}")
