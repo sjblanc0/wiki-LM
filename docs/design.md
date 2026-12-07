@@ -227,35 +227,41 @@ model is trained to answer and stop, never to imitate the user.
 
 ### 6.3 Data
 
-- Source: [`HuggingFaceTB/smoltalk`](https://huggingface.co/datasets/HuggingFaceTB/smoltalk),
-  config `smol-magpie-ultra`, revision `5feaf2fd3ffca7c237fc38d1861bc30365d48ffa`,
-  Apache-2.0. Schema: `messages` (list of `{role, content}`), multi-turn; only that column
-  is used.
-- All 68,257 conversations of train shard 0 are considered; 200 held out for validation.
-  Only the 232 MB first shard is downloaded, into `data/sft/raw/`.
-- Rendered with the phase-1 tokenizer. Conversations longer than 1024 tokens are
-  **skipped, not truncated** - truncating the tail drops the terminal `<|end|>`, so the
-  model would learn to continue instead of stop. About 10k conversations fit (median
-  conversation ~1,500 tokens; median final assistant turn ~500).
-- Concise variant: `make sft-data-concise` builds 14,642 short examples (Dolly-15k,
-  everyday-conversations, short SmolTalk, and 16 explicit IDK examples) with a fixed
-  one-sentence instruction prefix; `make sft-concise` trains into
-  `checkpoints/wiki-100M-sft-concise/`.
+The default SFT set is the concise, matter-of-fact set built by
+`make sft-data-concise` into `data/sft/concise.jsonl` (14,642 examples):
+
+| source | rows | notes |
+|---|---|---|
+| [Dolly-15k](https://huggingface.co/datasets/databricks/databricks-dolly-15k) | 12,156 | human-written, short; revision `bdd27f4d...` |
+| [everyday-conversations](https://huggingface.co/datasets/HuggingFaceTB/smoltalk) | 2,260 | short casual chat; revision `5feaf2fd...` |
+| smol-magpie-ultra (filtered) | 210 | assistant answers <=120 tokens |
+| curated IDK | 16 | explicit "I do not know." |
+
+- Answers are capped at 120 tokens and total sequences at 1,000; every first user turn is
+  prefixed with the one-sentence/factual instruction. `configs/sft-concise.toml` trains 3
+  epochs and holds 200 out for validation; output `checkpoints/wiki-100M-sft-concise/`.
+- **Legacy long-form** (not the default): `configs/sft.toml` + SmolTalk
+  `smol-magpie-ultra` (68,257 rows; conversations >1024 skipped; 9,982/200 examples; output
+  `checkpoints/wiki-100M-sft/`).
 
 ### 6.4 Training
 
 - Initialize from `checkpoints/wiki-100M/last.pt` (weights only; fresh optimizer — the
   pretraining optimizer state is deliberately not reused).
-- AdamW, peak LR 2e-5, 50-step warmup, cosine decay to 10%, 2 epochs, batch 8,
+- AdamW, peak LR 2e-5, 50-step warmup, cosine decay to 10%, **3 epochs**, batch 8,
   grad-accum 4, weight decay 0, grad clip 1.0, bf16 on CUDA.
 - Right-pad with token 0 and label -1; the causal mask means real positions never attend to
   padding.
-- Output: `checkpoints/wiki-100M-sft/last.pt` and `log.csv` (assistant-token loss only).
+- Output: `checkpoints/wiki-100M-sft-concise/last.pt` and `log.csv` (assistant-token loss
+  only). The legacy long-form run used 2 epochs and `wiki-100M-sft/`.
 
 ### 6.5 Inference
 
 `wikilm-chat` renders the template every turn, keeps the conversation history, samples
 (temperature 0.7, top-k 50, max 512 new tokens), and stops on `<|end|>` (id 3).
+`make chat` uses `checkpoints/wiki-100M-sft-concise/last.pt` with the same instruction
+prefix (`--instruction` overrides it); the legacy long-form checkpoint is
+`checkpoints/wiki-100M-sft/`.
 
 ![SFT pipeline](images/sft.svg)
 

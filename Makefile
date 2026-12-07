@@ -52,8 +52,7 @@ endif
 .PHONY: setup fetch fetch-wiki fetch-fineweb fetch-fineweb-xl fetch-math fetch-code \
 	fetch-unix tokenize prepare prepare-wiki prepare-fineweb prepare-fineweb-xl \
 	prepare-math prepare-code prepare-unix mix mix-xlarge data data-medium data-xlarge \
-	train sample sft sft-data-concise sft-concise chat-concise chat test smoke torch-check \
-	docker-build docker-train clean
+	train sample sft sft-data-concise chat test smoke torch-check docker-build docker-train clean
 
 setup:
 	bash scripts/setup.sh
@@ -167,21 +166,15 @@ sample:
 	$(UV) run wikilm-sample --ckpt $(SAMPLE_CKPT) \
 		--tokenizer $(TOKENIZER) --prompt "The history of"
 
-sft:
-	$(UV) run wikilm-sft --config configs/sft.toml
+sft: sft-data-concise
+	$(UV) run wikilm-sft --config configs/sft-concise.toml --source data/sft/concise.jsonl
 
 sft-data-concise:
 	$(UV) run wikilm-sft-data --out data/sft/concise.jsonl --tokenizer data/tokenizer.json --instruction "$(CONCISE_INSTRUCTION)"
 
-sft-concise: sft-data-concise
-	$(UV) run wikilm-sft --config configs/sft-concise.toml --source data/sft/concise.jsonl
-
-chat-concise:
-	$(UV) run wikilm-chat --ckpt checkpoints/wiki-100M-sft-concise/last.pt --tokenizer data/tokenizer.json --instruction "$(CONCISE_INSTRUCTION)"
-
 chat:
-	$(UV) run wikilm-chat --ckpt checkpoints/wiki-100M-sft/last.pt \
-		--tokenizer data/tokenizer.json
+	$(UV) run wikilm-chat --ckpt checkpoints/wiki-100M-sft-concise/last.pt \
+		--tokenizer data/tokenizer.json --instruction "$(CONCISE_INSTRUCTION)"
 
 test:
 	$(UV) run pytest -q

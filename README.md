@@ -6,6 +6,8 @@ Decoder-only language models trained from scratch on English Wikipedia, plus a
 ~4.6B tokens; the 200M mix is ~9.15B; the 650M corpus adds more FineWeb-Edu, OpenWebMath,
 permissively licensed code, and Unix manpages (~30B).
 
+Pretraining corpora:
+
 | corpus | source | revision | raw |
 |---|---|---|---|
 | Wikipedia | `wikimedia/wikipedia` `20231101.en` | `b04c8d1c…` | ≈14 GB |
@@ -109,15 +111,24 @@ VRAM (needs a 1-step smoke; if OOM, 600M). 5k checkpoints ≈ 355 GB over the ru
 
 ## Concise SFT
 
-`make sft-data-concise` builds **14,642 short examples**: Dolly-15k (12,156),
-everyday-conversations (2,260), short SmolTalk (210), and 16 explicit `I do not know`
-examples, all prefixed with *"Answer in one sentence, directly and factually. Do not repeat
-the question. If you are not sure, say you do not know."*
+`make sft-data-concise` builds **14,642 short examples**:
 
-`make sft-concise` trains a fresh 100M SFT from `wiki-100M/last.pt` into
+| SFT set | rows | notes |
+|---|---|---|
+| Dolly-15k | 12,156 | short human-written instruction/response |
+| everyday-conversations | 2,260 | short casual chat |
+| short SmolTalk | 210 | `smol-magpie-ultra`, assistant answers <=120 tokens |
+| curated IDK | 16 | explicit "I do not know." |
+| **total** | **14,642** | answers <=120 tokens; sequence <=1,000 |
+
+Every first user turn is prefixed with *"Answer in one sentence, directly and factually. Do
+not repeat the question. If you are not sure, say you do not know."*
+
+`make sft` trains a fresh 100M SFT from `wiki-100M/last.pt` into
 `checkpoints/wiki-100M-sft-concise/` (3 epochs, ~1.4k steps, ~10 min on the 4080).
-`make chat-concise` opens it with the same instruction. The 200M pretrain currently holds
-the GPU; run the concise SFT after it, or use `--device cpu` (slower).
+`make chat` opens it with the same instruction. The 200M pretrain currently holds the GPU;
+run the SFT after it, or use `--device cpu` (slower). The previous long-form recipe remains
+at `configs/sft.toml` for reference, but `make sft` uses the concise set.
 
 ## Docker (optional)
 
