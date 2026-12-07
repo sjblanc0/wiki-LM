@@ -1,9 +1,10 @@
 # xlarge (650M): the practical local max on 16 GB (~683M params, 24 x 1536, GQA 3:1,
-# tied embeddings). fp32 params + grads + AdamW ~= 10.7 GB; batch 1 activations ~3 GB,
+# tied embeddings). fp32 params + grads + AdamW ~= 10.9 GB; batch 1 activations ~3 GB,
 # so it fits 16 GB with batch 1 + grad_accum 128. Needs a 1-step smoke; if it OOMs,
 # drop to 600M (or trim the batch/seq).
-# 70,000 steps x 131,072 = 9.17B tokens = one pass over data-mix; ~7 days on the 4080 SUPER.
-# Checkpoints are ~7.9 GB each; the 5k interval keeps ~110 GB.
+# data-xlarge (~30B: Wikipedia + FineWeb-Edu + OpenWebMath + code + manpages) via
+# `make data size=xlarge`; 227,000 steps = one pass. ~3 weeks on the 4080 SUPER.
+# Checkpoints are ~7.9 GB each; the 5k interval keeps ~45 files (~355 GB) over the run.
 
 [model]
 vocab_size = 32768
@@ -20,10 +21,10 @@ dropout = 0.0
 
 [train]
 out_dir = "checkpoints/wiki-650M"
-data_dir = "data-mix"
+data_dir = "data-xlarge"
 batch_size = 1
 grad_accum = 128
-max_steps = 70000
+max_steps = 227000
 warmup_steps = 1000
 lr = 3e-4
 min_lr_ratio = 0.1

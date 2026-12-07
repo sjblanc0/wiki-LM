@@ -2,13 +2,18 @@
 
 Decoder-only language models trained from scratch on English Wikipedia, plus a
 [`FineWeb-Edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu) mix for the
-200M variant. Wikipedia is 41 parquet shards ≈ 14 GB → ~4.6B tokens; the 200M mix is
-~9.2B unique tokens.
+200M variant and a larger mixed corpus for the 650M. Wikipedia is 41 parquet shards ≈ 14 GB →
+~4.6B tokens; the 200M mix is ~9.15B; the 650M corpus adds more FineWeb-Edu, OpenWebMath,
+permissively licensed code, and Unix manpages (~30B).
 
 | corpus | source | revision | raw |
 |---|---|---|---|
 | Wikipedia | `wikimedia/wikipedia` `20231101.en` | `b04c8d1c…` | ≈14 GB |
 | FineWeb-Edu | `HuggingFaceFW/fineweb-edu` `sample-10BT` | `87f09149...` | ≈13 GB |
+| FineWeb-Edu (xlarge) | `HuggingFaceFW/fineweb-edu` `sample-100BT` | `87f09149...` | 24 shards ≈49 GB |
+| OpenWebMath | `open-web-math/open-web-math` | `fde8ef8d…` | 16 shards ≈3.8 GB (math) |
+| codeparrot-clean | `codeparrot/codeparrot-clean` | `35a59fb0…` | 6 shards ≈1.5 GB (code) |
+| manpages | `dougiefresh/manpages` | `4e832639…` | train.jsonl ≈37 MB (Unix docs) |
 
 Llama-style architecture: pre-norm RMSNorm, RoPE, GQA, SwiGLU, tied embeddings.
 
@@ -60,12 +65,11 @@ Nothing is installed outside this directory:
 make setup          # uv + python + venv, all local
 make test           # synthetic end-to-end pipeline, CPU, seconds
 
-make fetch          # Wikipedia + FineWeb-Edu (~25 GB raw)
-make tokenize       # mixed 512 MB byte-BPE → data-mix/tokenizer.json
-make prepare        # per-source bins + data-mix (~9.2B tokens)
+make data size=medium   # 200M: Wikipedia + FineWeb-Edu (~9.15B tokens)
+make data size=xlarge   # 650M: + more FineWeb-Edu + math/code/manpages (~30B)
 make train          # 100M (Wikipedia bins in data/)
-make train size=medium   # 200M (mixed bins in data-mix/)
-make train size=xlarge   # 650M, local max (16GB, batch 1)
+make train size=medium   # 200M (data-mix)
+make train size=xlarge   # 650M (data-xlarge, batch 1)
 make sample # generate from the latest checkpoint
 ```
 
@@ -73,8 +77,12 @@ make sample # generate from the latest checkpoint
 `data/raw/`. Use `--max-shards N --limit-docs M` on `wikilm-fetch` for a fast real-data
 check (e.g. `--max-shards 1 --limit-docs 20000`).
 
+`make data` defaults to the medium corpus. `size=xlarge` adds the math/code/manpage
+sources and writes `data-xlarge` separately. The medium build refuses while a training run
+is active (it would overwrite `data-mix`); the xlarge build does not touch `data-mix`.
+
 ## Cleanup
-`make clean` removes `data/`, `checkpoints/`, and local caches (`.cache`,
+`make clean` removes `data/`, `data-xlarge/`, `checkpoints/`, and local caches (`.cache`,
 `__pycache__`, `.pytest_cache`). It refuses while a wiki-LM data/training process is
 running. The local toolchain (`.venv`, `.tools`, `.python`, `.uv-cache`) is left intact.
 
@@ -94,9 +102,10 @@ Wikipedia + FineWeb-Edu mix**, lr 4e-4. That is ~2.2× the Chinchilla-optimal ~4
 `checkpoints/wiki-200M/`.
 
 **xlarge (650M, local max).** `configs/wiki-650m.toml` (`make train size=xlarge`):
-24 layers × 1536 dim, 12 / 4 KV heads, ffn 4224; batch 1 × accum 128 = 131k tok/step,
-70k steps ≈ 9.17B tokens (one pass over `data-mix`), lr 3e-4. ~7 days estimated,
-~13-15 GB VRAM (needs a 1-step smoke; if OOM, 600M). 5k checkpoints ≈ 110 GB.
+24 layers × 1536 dim, 12 / 4 KV heads, ffn 4224; batch 1 × accum 128 = 131k tok/step.
+`make data size=xlarge` builds `data-xlarge` (~30B: Wikipedia + FineWeb-Edu + OpenWebMath
++ ~1.5B code + manpages); 227k steps = one pass, lr 3e-4. ~3 weeks estimated, ~13-15 GB
+VRAM (needs a 1-step smoke; if OOM, 600M). 5k checkpoints ≈ 355 GB over the run.
 
 ## Docker (optional)
 

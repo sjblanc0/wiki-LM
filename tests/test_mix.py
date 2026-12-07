@@ -48,3 +48,17 @@ def test_mix_caps_and_orders(tmp_path):
         (prepared[0] / "train.bin").read_bytes()[:10]
         + (prepared[1] / "train.bin").read_bytes()[:10]
     )
+
+    # per-source caps: 3 tokens from source 1 + 4 from source 2
+    out2 = tmp_path / "mix_per_source"
+    mix.main([
+        "--in", str(prepared[0]), "--in", str(prepared[1]), "--out", str(out2),
+        "--tokens", "3,4", "--tokenizer", tok_path,
+    ])
+    meta2 = json.loads((out2 / "meta.json").read_text())
+    assert meta2["train_tokens"] == 7
+    assert (out2 / "train.bin").stat().st_size == 14
+    assert (out2 / "train.bin").read_bytes() == (
+        (prepared[0] / "train.bin").read_bytes()[:6]
+        + (prepared[1] / "train.bin").read_bytes()[:8]
+    )

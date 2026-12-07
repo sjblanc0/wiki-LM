@@ -22,6 +22,12 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
 
 ## 3. Data ingestion
 
+`make data` builds one of two corpora:
+- `size=medium` (default) → `data-mix`, ~9.15B tokens, for the 200M.
+- `size=xlarge` → `data-xlarge`, ~30B tokens, for the 650M; it reuses `data/wiki` +
+  `data/fineweb` and adds more FineWeb-Edu, OpenWebMath, code, and Unix manpages, encoded
+  with the same `data-mix/tokenizer.json`.
+
 ### 3.1 Fetch + clean — `wikilm-fetch`
 
 - **Wikipedia:** pinned
@@ -37,15 +43,20 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
 - Both use `hf_hub_download` (resumable) and the same pyarrow clean (collapse whitespace,
   drop docs < 200 chars) → one JSON object per line; each writes a `manifest.json` with
   repo/revision/doc/char counts.
+- **xlarge additions:** OpenWebMath (parquet, `text`), codeparrot-clean (JSONL.GZ,
+  `content`, whitespace preserved), and manpages (JSONL, `messages` flattened). `fetch`
+  supports parquet, JSONL, and JSONL.GZ with `--text-column` and `--preserve-whitespace`.
 - `--max-shards N --limit-docs M` enable partial runs; the same code path works on any HF
-  parquet dataset.
+  parquet/JSONL dataset.
 
 ### 3.2 Tokenizer — `wikilm-tokenize`
 
 - Samples 256 MB from each cleaned corpus (512 MB total) → byte-level BPE, 32,768 vocab
   including `<|endoftext|>`, `<|user|>`, `<|assistant|>`, `<|end|>` (ids 0–3).
 - Writes `data-mix/tokenizer.json`. The 100M model used the Wikipedia-only
-  `data/tokenizer.json`; the 200M uses the mixed tokenizer.
+  `data/tokenizer.json`; the 200M and xlarge use the mixed tokenizer. The xlarge corpus
+  reuses it rather than retraining: code/math are byte-level safe, and a new tokenizer
+  would invalidate `data-mix`, `data/wiki`, and the 200M checkpoint.
 - Changing the special-token set after this point invalidates the tokenizer, the token
   bins, and the pretrained model.
 
@@ -56,6 +67,8 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
 - Each output has `train.bin`/`val.bin` (uint16) + `meta.json`; the **first 5,000 docs per
   source** become validation.
 - Parallel per-shard encoding (`--workers 8`), resumable per shard via done markers.
+- For xlarge, the same tokenizer encodes the new sources into
+  `data/{fineweb-xl,math,code,unix}`; `data/wiki` + `data/fineweb` are reused as-is.
 - `uint16` requires vocab < 65,536 — asserted.
 
 ### 3.4 Mix — `wikilm-mix`
@@ -66,9 +79,19 @@ earlier artifacts. No services, no in-memory handoff, every stage resumable/re-r
 - Random window sampling over the mixed bin yields a ~50/50 corpus mix; no duplication
   inside a source.
 - `data-mix/meta.json` records total and per-source token counts; `train.py` checks vocab.
+- The xlarge mix takes per-source caps (`--tokens 4.6B,25B,25B,2B,1.5B,0.1B`) and writes
+  `data-xlarge`; `data-mix` is never touched by it.
+
+### 3.5 xlarge corpus — `make data size=xlarge`
+
+- Wikipedia (reuse) + FineWeb-Edu 24 shards of `sample-100BT` (~17B) + OpenWebMath 16
+  shards (~2B) + codeparrot-clean 6 shards (~1.5B) + manpages (~0.1B); total ~30B.
+- The per-source bins are concatenated with per-source caps into `data-xlarge`; the 200M
+  corpus `data-mix` and its running checkpoint are untouched.
+- The 650M trains 227,000 steps (29.75B tokens) on it.
 
 Training reads the mixed bins via `np.memmap` (`src/wikilm/data.py`): each step samples
-random contiguous `seq_len` windows, so the ~9B-token corpus never enters RAM.
+random contiguous `seq_len` windows, so the ~9B/30B-token corpora never enter RAM.
 
 ## 4. Model architecture
 
@@ -122,8 +145,8 @@ one pass over the ~9.15B-token Wikipedia + FineWeb-Edu mix, which is ~2.2× Chin
 (~4.1B for 203M) - deliberate overtraining to minimize loss: 70,000 steps, lr 4e-4, output
 `checkpoints/wiki-200M/`.
 xlarge uses batch 1 × grad-accum 128 (same 131k tokens/step), 24 layers × 1536, and
-~13-15 GB VRAM; one pass over `data-mix` is 70,000 steps (~7 days). A 1-step smoke is
-required; if it OOMs, use 600M.
+~13-15 GB VRAM; one pass over `data-xlarge` (~30B) is 227,000 steps (~3 weeks). A 1-step
+smoke is required; if it OOMs, use 600M.
 
 `configs/wiki-100m.toml` (the 100M run):
 
