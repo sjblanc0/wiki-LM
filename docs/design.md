@@ -237,6 +237,10 @@ model is trained to answer and stop, never to imitate the user.
   **skipped, not truncated** - truncating the tail drops the terminal `<|end|>`, so the
   model would learn to continue instead of stop. About 10k conversations fit (median
   conversation ~1,500 tokens; median final assistant turn ~500).
+- Concise variant: `make sft-data-concise` builds 14,642 short examples (Dolly-15k,
+  everyday-conversations, short SmolTalk, and 16 explicit IDK examples) with a fixed
+  one-sentence instruction prefix; `make sft-concise` trains into
+  `checkpoints/wiki-100M-sft-concise/`.
 
 ### 6.4 Training
 

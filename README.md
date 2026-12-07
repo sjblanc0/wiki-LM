@@ -107,6 +107,18 @@ Wikipedia + FineWeb-Edu mix**, lr 4e-4. That is ~2.2× the Chinchilla-optimal ~4
 + ~1.5B code + manpages); 227k steps = one pass, lr 3e-4. ~3 weeks estimated, ~13-15 GB
 VRAM (needs a 1-step smoke; if OOM, 600M). 5k checkpoints ≈ 355 GB over the run.
 
+## Concise SFT
+
+`make sft-data-concise` builds **14,642 short examples**: Dolly-15k (12,156),
+everyday-conversations (2,260), short SmolTalk (210), and 16 explicit `I do not know`
+examples, all prefixed with *"Answer in one sentence, directly and factually. Do not repeat
+the question. If you are not sure, say you do not know."*
+
+`make sft-concise` trains a fresh 100M SFT from `wiki-100M/last.pt` into
+`checkpoints/wiki-100M-sft-concise/` (3 epochs, ~1.4k steps, ~10 min on the 4080).
+`make chat-concise` opens it with the same instruction. The 200M pretrain currently holds
+the GPU; run the concise SFT after it, or use `--device cpu` (slower).
+
 ## Docker (optional)
 
 ```bash

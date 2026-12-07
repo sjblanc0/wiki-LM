@@ -48,6 +48,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--top-k", type=int, default=50)
     ap.add_argument("--once", default=None)
+    ap.add_argument("--instruction", default=None)
     args = ap.parse_args(argv)
 
     dev = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -63,6 +64,8 @@ def main(argv: list[str] | None = None) -> None:
     history: list[dict] = []
 
     def reply(text: str) -> str:
+        if args.instruction and not history:
+            text = f"{args.instruction}\n\n{text}"
         history.append({"role": "user", "content": text})
         ids: list[int] = []
         for msg in history:
