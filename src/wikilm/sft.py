@@ -109,8 +109,10 @@ def render_conversation(
         else:
             ids += [asst_id] + body + [end_id]
             supervised += [False] + [True] * len(body) + [True]
-    ids = ids[: max_seq_len + 1]
-    supervised = supervised[: max_seq_len + 1]
+    # Skip conversations that don't fit. Truncating the tail drops the final
+    # <|end|>, which teaches the model to continue instead of stop.
+    if len(ids) > max_seq_len + 1:
+        return None
     if not any(supervised[1:]):
         return None
     x = ids[:-1]
@@ -229,15 +231,19 @@ def run(
         convs = load_parquet(path, cfg.limit)
         log(f"loaded {len(convs)} conversations from {path}")
 
-    val_convs = convs[-cfg.val_docs :] if cfg.val_docs else []
-    train_convs = convs[: len(convs) - cfg.val_docs] if cfg.val_docs else convs
-    val_examples = [
-        e for e in (render_conversation(m, tok, cfg.max_seq_len) for m in val_convs) if e
+    examples = [
+        e for e in (render_conversation(m, tok, cfg.max_seq_len) for m in convs) if e
     ]
-    train_examples = [
-        e for e in (render_conversation(m, tok, cfg.max_seq_len) for m in train_convs) if e
-    ]
-    log(f"examples: train={len(train_examples)} val={len(val_examples)}")
+    skipped = len(convs) - len(examples)
+    if cfg.val_docs:
+        val_examples = examples[-cfg.val_docs :]
+        train_examples = examples[: -cfg.val_docs]
+    else:
+        val_examples, train_examples = [], examples
+    log(
+        f"examples: train={len(train_examples)} val={len(val_examples)} "
+        f"(skipped {skipped} too-long/invalid)"
+    )
     if not train_examples:
         raise SystemExit("no supervised training examples")
 

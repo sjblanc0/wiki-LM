@@ -44,7 +44,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--ckpt", default="checkpoints/wiki-100m-sft/last.pt")
     ap.add_argument("--tokenizer", default="data/tokenizer.json")
     ap.add_argument("--device", default=None)
-    ap.add_argument("--max-new-tokens", type=int, default=256)
+    ap.add_argument("--max-new-tokens", type=int, default=512)
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--top-k", type=int, default=50)
     ap.add_argument("--once", default=None)

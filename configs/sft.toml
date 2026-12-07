@@ -12,7 +12,8 @@ repo = "HuggingFaceTB/smoltalk"
 revision = "5feaf2fd3ffca7c237fc38d1861bc30365d48ffa"
 config = "smol-magpie-ultra"
 shard = "data/smol-magpie-ultra/train-00000-of-00006.parquet"
-limit = 20000
+# Consider the whole shard; conversations > max_seq_len are skipped by sft.py.
+limit = 70000
 val_docs = 200
 max_seq_len = 1024
 batch_size = 8

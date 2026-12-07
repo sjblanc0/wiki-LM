@@ -203,10 +203,12 @@ model is trained to answer and stop, never to imitate the user.
   config `smol-magpie-ultra`, revision `5feaf2fd3ffca7c237fc38d1861bc30365d48ffa`,
   Apache-2.0. Schema: `messages` (list of `{role, content}`), multi-turn; only that column
   is used.
-- 20,000 conversations (deterministic first N of train shard 0; ~68k per shard), 200 held
-  out for validation. Only the 232 MB first shard is downloaded, into `data/sft/raw/`.
-- Rendered with the phase-1 tokenizer; conversations longer than 1024 tokens are truncated,
-  and ones with no supervised token after truncation are skipped.
+- All 68,257 conversations of train shard 0 are considered; 200 held out for validation.
+  Only the 232 MB first shard is downloaded, into `data/sft/raw/`.
+- Rendered with the phase-1 tokenizer. Conversations longer than 1024 tokens are
+  **skipped, not truncated** - truncating the tail drops the terminal `<|end|>`, so the
+  model would learn to continue instead of stop. About 10k conversations fit (median
+  conversation ~1,500 tokens; median final assistant turn ~500).
 
 ### 6.4 Training
 
@@ -221,7 +223,7 @@ model is trained to answer and stop, never to imitate the user.
 ### 6.5 Inference
 
 `wikilm-chat` renders the template every turn, keeps the conversation history, samples
-(temperature 0.7, top-k 50, max 256 new tokens), and stops on `<|end|>` (id 3).
+(temperature 0.7, top-k 50, max 512 new tokens), and stops on `<|end|>` (id 3).
 
 ![SFT pipeline](images/sft.svg)
 
