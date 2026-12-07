@@ -11,8 +11,8 @@
 
   <!-- data row -->
   <rect x="40" y="50" width="210" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
-  <text x="145" y="74" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1f2328">concise SFT set</text>
-  <text x="145" y="94" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">14,642 examples</text>
+  <text x="145" y="74" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1f2328">smol-magpie-ultra</text>
+  <text x="145" y="94" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">20k conversations</text>
 
   <line x1="250" y1="80" x2="310" y2="80" stroke="#57606a" marker-end="url(#ma)"/>
 
@@ -29,7 +29,7 @@
 
   <rect x="310" y="210" width="210" height="60" rx="8" fill="#ddf4ff" stroke="#0969da"/>
   <text x="415" y="234" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#0969da">wikilm-sft</text>
-  <text x="415" y="254" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">AdamW 2e-5 · 3 epochs</text>
+  <text x="415" y="254" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">AdamW 2e-5 · 2 epochs</text>
 
   <!-- rendered data joins SFT -->
   <line x1="415" y1="110" x2="415" y2="210" stroke="#57606a" marker-end="url(#ma)"/>
@@ -37,12 +37,12 @@
   <line x1="520" y1="240" x2="580" y2="240" stroke="#57606a" marker-end="url(#ma)"/>
 
   <rect x="580" y="210" width="200" height="60" rx="8" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="680" y="234" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1a7f37">wiki-100M-sft-concise/</text>
-  <text x="680" y="254" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">last.pt · assistant loss</text>
+  <text x="680" y="234" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1a7f37">wiki-100M-sft/last.pt</text>
+  <text x="680" y="254" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">assistant-token loss</text>
 
   <line x1="680" y1="270" x2="680" y2="340" stroke="#57606a" marker-end="url(#ma)"/>
 
   <rect x="580" y="340" width="200" height="60" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
   <text x="680" y="364" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1f2328">wikilm-chat</text>
-  <text x="680" y="384" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">stop at end + instruction</text>
+  <text x="680" y="384" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">stop at end token</text>
 </svg>

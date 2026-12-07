@@ -27,7 +27,6 @@ wikilm-mix = "wikilm.mix:main"
 wikilm-train = "wikilm.train:main"
 wikilm-sample = "wikilm.sample:main"
 wikilm-sft = "wikilm.sft:main"
-wikilm-sft-data = "wikilm.sft_data:main"
 wikilm-chat = "wikilm.chat:main"
 
 [build-system]

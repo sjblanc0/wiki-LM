@@ -1,4 +1,3 @@
-# LEGACY long-form SFT recipe. `make sft` now uses configs/sft-concise.toml.
 # SFT: fine-tune the base checkpoint on SmolTalk conversations.
 # For the medium (200M) run, override base_ckpt -> checkpoints/wiki-200M/last.pt and
 # out_dir -> checkpoints/wiki-200M-sft.

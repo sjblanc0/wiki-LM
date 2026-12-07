@@ -41,17 +41,13 @@ def generate(
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Chat with a wiki-LM SFT checkpoint")
-    ap.add_argument("--ckpt", default="checkpoints/wiki-100M-sft-concise/last.pt")
+    ap.add_argument("--ckpt", default="checkpoints/wiki-100m-sft/last.pt")
     ap.add_argument("--tokenizer", default="data/tokenizer.json")
     ap.add_argument("--device", default=None)
     ap.add_argument("--max-new-tokens", type=int, default=512)
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--top-k", type=int, default=50)
     ap.add_argument("--once", default=None)
-    ap.add_argument("--instruction", default=(
-        "Answer in one sentence, directly and factually. Do not repeat the question. "
-        "If you are not sure, say you do not know."
-    ))
     args = ap.parse_args(argv)
 
     dev = torch.device(args.device or ("cuda" if torch.cuda.is_available() else "cpu"))
@@ -67,8 +63,6 @@ def main(argv: list[str] | None = None) -> None:
     history: list[dict] = []
 
     def reply(text: str) -> str:
-        if args.instruction and not history:
-            text = f"{args.instruction}\n\n{text}"
         history.append({"role": "user", "content": text})
         ids: list[int] = []
         for msg in history:
