@@ -20,12 +20,13 @@ probability distribution over the next token, trained with cross-entropy.
 | `rope_theta` | 10000 | RoPE base |
 | `tie_embeddings` | true | input embeddings == output head weights |
 
-Two sizes share the architecture (the diagram shows the 100M variant):
+Three sizes share the architecture (the diagram shows the 100M variant):
 
 | config | dim | layers | heads / KV | ffn | params |
 |---|---|---|---|---|---|
-| `wiki-100m` | 768 | 12 | 12 / 4 | 2048 | ≈100.7M |
-| `wiki-200m` | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M |
+| `wiki-100m` (small) | 768 | 12 | 12 / 4 | 2048 | ≈100.7M |
+| `wiki-200m` (medium) | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M |
+| `wiki-1.5b` (xlarge, cloud-only) | 2048 | 32 | 16 / 4 | 5632 | ≈1.51B |
 
 ## The forward pass
 

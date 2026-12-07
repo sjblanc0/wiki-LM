@@ -1,4 +1,4 @@
-# ~100M params (12x768, GQA 3:1, tied embeddings), ~5.9B tokens ≈ 1.3 passes over enwiki.
+# small (100M): ~100M params (12x768, GQA 3:1, tied embeddings), ~5.9B tokens ≈ 1.3 passes over enwiki.
 # Hardware-portable: runs on any CUDA GPU (driver >= 525). The 4080 SUPER figure below
 # is wall-clock on the reference machine, not a requirement.
 # Measured ~18 h on the reference 4080 SUPER (~90k tok/s).

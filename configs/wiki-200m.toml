@@ -1,4 +1,4 @@
-# ~203M params (15 layers x 1024 dim, GQA 4:1, tied embeddings).
+# medium (200M): ~203M params (15 layers x 1024 dim, GQA 4:1, tied embeddings).
 # Trained on a 50/50 Wikipedia + FineWeb-Edu mix: ~9.2B unique tokens, one pass.
 # 70,000 steps x 131,072 tok/step = 9.17B tokens. Chinchilla-optimal for 203M is
 # ~4.1B tokens; we deliberately train ~2.2x that to minimize loss. ~56 h on the

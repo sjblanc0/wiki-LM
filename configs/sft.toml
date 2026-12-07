@@ -1,5 +1,5 @@
 # SFT: fine-tune the base checkpoint on SmolTalk conversations.
-# For the 200M run, override base_ckpt -> checkpoints/wiki-200M/last.pt and
+# For the medium (200M) run, override base_ckpt -> checkpoints/wiki-200M/last.pt and
 # out_dir -> checkpoints/wiki-200M-sft.
 # The tokenizer must already have chat special tokens (ids 0-3); see phase 1.
 

@@ -13,18 +13,22 @@ FINEWEB_SHARDS ?= 6
 MIX_TOKENS ?= 4600000000
 WORKERS ?= 8
 
-# Training size: `make train size=small` (100M, default) or `size=large` (200M).
+# Training size: small (100M, default), medium (200M), xlarge (1.5B, cloud-only).
 size ?= small
 ifeq ($(size),small)
 TRAIN_CONFIG := configs/wiki-100m.toml
 SAMPLE_CKPT := checkpoints/wiki-100M/last.pt
 TOKENIZER := data/tokenizer.json
-else ifeq ($(size),large)
+else ifeq ($(size),medium)
 TRAIN_CONFIG := configs/wiki-200m.toml
 SAMPLE_CKPT := checkpoints/wiki-200M/last.pt
 TOKENIZER := data-mix/tokenizer.json
+else ifeq ($(size),xlarge)
+TRAIN_CONFIG := configs/wiki-1.5b.toml
+SAMPLE_CKPT := checkpoints/wiki-1.5B/last.pt
+TOKENIZER := data-mix/tokenizer.json
 else
-$(error size must be 'small' or 'large')
+$(error size must be 'small', 'medium', or 'xlarge')
 endif
 
 .PHONY: setup fetch fetch-wiki fetch-fineweb tokenize prepare prepare-wiki \
@@ -67,6 +71,13 @@ mix:
 data: fetch tokenize prepare
 
 train:
+ifeq ($(size),xlarge)
+	@mem=$$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1); \
+	if [ "$${mem:-0}" -lt 40000 ]; then \
+		echo "xlarge needs >= 40 GB VRAM (found $${mem:-0} MB); use a cloud GPU"; \
+		exit 1; \
+	fi
+endif
 	$(UV) run wikilm-train --config $(TRAIN_CONFIG)
 
 sample:

@@ -77,13 +77,14 @@ random contiguous `seq_len` windows, so the ~9B-token corpus never enters RAM.
 Component-by-component explanation (what each term does and why it's used):
 [`arch.md`](arch.md).
 
-Two sizes share this architecture (the diagram and parameter table below are the 100M
+Three sizes share this architecture (the diagram and parameter table below are the 100M
 variant):
 
-| config | dim | layers | heads / KV | ffn | params | output |
-|---|---|---|---|---|---|---|
-| `configs/wiki-100m.toml` | 768 | 12 | 12 / 4 | 2048 | ≈100.7M | `checkpoints/wiki-100M` |
-| `configs/wiki-200m.toml` | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M | `checkpoints/wiki-200M` |
+| size | config | dim | layers | heads / KV | ffn | params | output |
+|---|---|---|---|---|---|---|---|
+| small | `configs/wiki-100m.toml` | 768 | 12 | 12 / 4 | 2048 | ≈100.7M | `checkpoints/wiki-100M` |
+| medium | `configs/wiki-200m.toml` | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M | `checkpoints/wiki-200M` |
+| xlarge | `configs/wiki-1.5b.toml` | 2048 | 32 | 16 / 4 | 5632 | ≈1.51B | `checkpoints/wiki-1.5B` (cloud-only, ≥40 GB) |
 
 The 100M parameter table:
 
@@ -115,10 +116,14 @@ Modern architectural choices, all standard for the size class:
 
 ## 5. Training
 
-Select the model with `make train size=small` (default, 100M) or `make train size=large`
-(200M). Both use 131,072 tokens/step. The 200M run trains one pass over the ~9.15B-token
-Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla (~4.1B for 203M) — deliberate
-overtraining to minimize loss: 70,000 steps, lr 4e-4, output `checkpoints/wiki-200M/`.
+Select the model with `make train size=small` (default, 100M), `size=medium` (200M), or
+`size=xlarge` (1.5B, cloud-only). All use 131,072 tokens/step. The medium run trains one
+pass over the ~9.15B-token Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla (~4.1B
+for 203M) - deliberate overtraining to minimize loss: 70,000 steps, lr 4e-4, output
+`checkpoints/wiki-200M/`.
+xlarge needs ~24 GB for fp32 params + grads + AdamW before activations, so it is not
+runnable on the 16 GB 4080 (`make train size=xlarge` refuses below 40 GB). One pass over
+`data-mix` is 6.1 tokens/param; ~30B tokens is the recommended budget.
 
 `configs/wiki-100m.toml` (the 100M run):
 

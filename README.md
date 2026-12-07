@@ -64,8 +64,9 @@ make fetch          # Wikipedia + FineWeb-Edu (~25 GB raw)
 make tokenize       # mixed 512 MB byte-BPE → data-mix/tokenizer.json
 make prepare        # per-source bins + data-mix (~9.2B tokens)
 make train          # 100M (Wikipedia bins in data/)
-make train size=large   # 200M (mixed bins in data-mix/)
-make sample         # generate from the latest checkpoint
+make train size=medium   # 200M (mixed bins in data-mix/)
+make train size=xlarge   # 1.5B, cloud-only (>=40GB VRAM; refused locally)
+make sample # generate from the latest checkpoint
 ```
 
 `make fetch` is resumable at the file level: rerunning skips shards already in
@@ -86,10 +87,16 @@ Measured ~18 h on the reference 4080 SUPER (~90k tok/s). Checkpoints every 1k st
 `last.pt` resumes automatically. Disk: ~22 GB parquet + ~37 GB JSONL + ~18 GB
 per-source bins + ~18 GB mixed.
 
-`configs/wiki-200m.toml` (`make train size=large`): 15 layers × 1024 dim, 16 / 4 KV heads,
-ffn 2816, **70k steps ≈ 9.17B tokens — one pass over the 50/50 Wikipedia + FineWeb-Edu
-mix**, lr 4e-4. That is ~2.2× the Chinchilla-optimal ~4.1B tokens — deliberate, to
-minimize loss. ~56 h estimated, ~8–9 GB VRAM; output `checkpoints/wiki-200M/`.
+**medium (200M).** `configs/wiki-200m.toml` (`make train size=medium`): 15 layers × 1024 dim,
+16 / 4 KV heads, ffn 2816, **70k steps ≈ 9.17B tokens — one pass over the 50/50
+Wikipedia + FineWeb-Edu mix**, lr 4e-4. That is ~2.2× the Chinchilla-optimal ~4.1B tokens
+— deliberate, to minimize loss. ~56 h estimated, ~8–9 GB VRAM; output
+`checkpoints/wiki-200M/`.
+
+**xlarge (1.5B, cloud-only).** `configs/wiki-1.5b.toml` (`make train size=xlarge`): full
+AdamW needs ~24 GB for params + grads + optimizer before activations, so the 16 GB 4080
+cannot run it; the Makefile refuses below 40 GB. One pass over `data-mix` is 6.1
+tokens/param (undertrained); ~30B tokens is recommended. ~18 GB per checkpoint.
 
 ## Docker (optional)
 
