@@ -11,6 +11,8 @@ REV := b04c8d1ceb2f5cd4588862100d08de323dccfbaa
 FINEWEB_REV := 87f09149ef4734204d70ed1d046ddc9ca3f2b8f9
 FINEWEB_SHARDS ?= 6
 MIX_TOKENS ?= 4600000000
+FINEWEB_XL_SHARDS ?= 36
+XL_TOKENS ?= 25000000000
 WORKERS ?= 8
 
 # Training size: small (100M, default), medium (200M), xlarge (1.5B, cloud-only).
@@ -31,9 +33,9 @@ else
 $(error size must be 'small', 'medium', or 'xlarge')
 endif
 
-.PHONY: setup fetch fetch-wiki fetch-fineweb tokenize prepare prepare-wiki \
-	prepare-fineweb mix data train sample sft chat test smoke torch-check \
-	docker-build docker-train clean
+.PHONY: setup fetch fetch-wiki fetch-fineweb fetch-fineweb-xl tokenize prepare \
+	prepare-wiki prepare-fineweb prepare-fineweb-xl mix mix-xl data data-xl \
+	train sample sft chat test smoke torch-check docker-build docker-train clean
 
 setup:
 	bash scripts/setup.sh
@@ -50,6 +52,12 @@ fetch-fineweb:
 			--prefix sample/10BT/ --no-split-filter --revision $(FINEWEB_REV) \
 			--max-shards $(FINEWEB_SHARDS) --out data/clean-fineweb
 
+fetch-fineweb-xl:
+	test -f data/clean-fineweb-xl/manifest.json || \
+		$(UV) run wikilm-fetch --repo HuggingFaceFW/fineweb-edu --config sample-100BT \
+			--prefix sample/100BT/ --no-split-filter --revision $(FINEWEB_REV) \
+			--max-shards $(FINEWEB_XL_SHARDS) --out data/clean-fineweb-xl
+
 tokenize:
 	$(UV) run wikilm-tokenize --in data/clean --in data/clean-fineweb \
 		--out data-mix --vocab-size 32768
@@ -64,11 +72,22 @@ prepare-fineweb:
 	$(UV) run wikilm-prepare --in data/clean-fineweb --out data/fineweb \
 		--tokenizer data-mix/tokenizer.json --workers $(WORKERS)
 
+prepare-fineweb-xl:
+	$(UV) run wikilm-prepare --in data/clean-fineweb-xl --out data/fineweb-xl \
+		--tokenizer data-mix/tokenizer.json --workers $(WORKERS)
+
 mix:
 	$(UV) run wikilm-mix --in data/wiki --in data/fineweb --out data-mix \
 		--tokens $(MIX_TOKENS) --tokenizer data-mix/tokenizer.json
 
+mix-xl:
+	$(UV) run wikilm-mix --in data/wiki --in data/fineweb-xl --out data-xl \
+		--tokens $(XL_TOKENS) --tokenizer data-mix/tokenizer.json
+
 data: fetch tokenize prepare
+
+# ~30B-token corpus for the 1.5B xlarge (separate from data-mix, which the medium run uses).
+data-xl: prepare-wiki fetch-fineweb-xl prepare-fineweb-xl mix-xl
 
 train:
 ifeq ($(size),xlarge)

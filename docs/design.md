@@ -122,8 +122,9 @@ pass over the ~9.15B-token Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchil
 for 203M) - deliberate overtraining to minimize loss: 70,000 steps, lr 4e-4, output
 `checkpoints/wiki-200M/`.
 xlarge needs ~24 GB for fp32 params + grads + AdamW before activations, so it is not
-runnable on the 16 GB 4080 (`make train size=xlarge` refuses below 40 GB). One pass over
-`data-mix` is 6.1 tokens/param; ~30B tokens is the recommended budget.
+runnable on the 16 GB 4080 (`make train size=xlarge` refuses below 40 GB). `make data-xl`
+builds the ~29.6B-token corpus (36 FineWeb-Edu `sample-100BT` shards + Wikipedia, separate
+from `data-mix`); 226k steps is one pass.
 
 `configs/wiki-100m.toml` (the 100M run):
 

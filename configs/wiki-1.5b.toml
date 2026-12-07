@@ -1,10 +1,9 @@
 # xlarge (1.5B, cloud-only): ~1.51B params (32 layers x 2048 dim, GQA 4:1, tied embeddings).
+# Requires ~30B tokens: build data-xl with 36 FineWeb-Edu sample-100BT shards + Wikipedia
+# (`make data-xl`), ~29.6B tokens. One pass = 226k steps.
 # CLOUD-ONLY: full AdamW needs ~24 GB for fp32 params + grads + optimizer before
-# activations. The 16 GB 4080 cannot run it; `make train size=xlarge` refuses below
-# 40 GB. Use an A100/H100 (80 GB recommended).
-# One pass over data-mix is 9.15B tokens = 6.1 tokens/param (undertrained);
-# ~30B tokens is the Chinchilla point. Checkpoints are ~18 GB each; the 5k-step
-# interval keeps ~270 GB.
+# activations. The 16 GB 4080 cannot run it; `make train size=xlarge` refuses below 40 GB.
+# Checkpoints are ~18 GB each; the 10k-step interval keeps ~22 files (~400 GB).
 
 [model]
 vocab_size = 32768
@@ -21,10 +20,10 @@ dropout = 0.0
 
 [train]
 out_dir = "checkpoints/wiki-1.5B"
-data_dir = "data-mix"
+data_dir = "data-xl"
 batch_size = 4
 grad_accum = 32
-max_steps = 70000
+max_steps = 226000
 warmup_steps = 2000
 lr = 1.5e-4
 min_lr_ratio = 0.1
@@ -32,6 +31,6 @@ weight_decay = 0.1
 eval_interval = 1000
 eval_steps = 100
 log_interval = 10
-checkpoint_interval = 5000
+checkpoint_interval = 10000
 compile = true
 seed = 1337
