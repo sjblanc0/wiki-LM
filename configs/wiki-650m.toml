@@ -1,0 +1,36 @@
+# xlarge (650M): the practical local max on 16 GB (~683M params, 24 x 1536, GQA 3:1,
+# tied embeddings). fp32 params + grads + AdamW ~= 10.7 GB; batch 1 activations ~3 GB,
+# so it fits 16 GB with batch 1 + grad_accum 128. Needs a 1-step smoke; if it OOMs,
+# drop to 600M (or trim the batch/seq).
+# 70,000 steps x 131,072 = 9.17B tokens = one pass over data-mix; ~7 days on the 4080 SUPER.
+# Checkpoints are ~7.9 GB each; the 5k interval keeps ~110 GB.
+
+[model]
+vocab_size = 32768
+dim = 1536
+n_layers = 24
+n_heads = 12
+n_kv_heads = 4
+ffn_mult = 2.75
+max_seq_len = 1024
+rope_theta = 10000.0
+norm_eps = 1e-5
+tie_embeddings = true
+dropout = 0.0
+
+[train]
+out_dir = "checkpoints/wiki-650M"
+data_dir = "data-mix"
+batch_size = 1
+grad_accum = 128
+max_steps = 70000
+warmup_steps = 1000
+lr = 3e-4
+min_lr_ratio = 0.1
+weight_decay = 0.1
+eval_interval = 1000
+eval_steps = 100
+log_interval = 10
+checkpoint_interval = 5000
+compile = true
+seed = 1337

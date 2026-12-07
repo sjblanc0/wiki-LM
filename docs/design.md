@@ -84,7 +84,7 @@ variant):
 |---|---|---|---|---|---|---|---|
 | small | `configs/wiki-100m.toml` | 768 | 12 | 12 / 4 | 2048 | ≈100.7M | `checkpoints/wiki-100M` |
 | medium | `configs/wiki-200m.toml` | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M | `checkpoints/wiki-200M` |
-| xlarge | `configs/wiki-1.5b.toml` | 2048 | 32 | 16 / 4 | 5632 | ≈1.51B | `checkpoints/wiki-1.5B` (cloud-only, ≥40 GB) |
+| xlarge | `configs/wiki-650m.toml` | 1536 | 24 | 12 / 4 | 4224 | ≈683M | `checkpoints/wiki-650M` |
 
 The 100M parameter table:
 
@@ -117,14 +117,13 @@ Modern architectural choices, all standard for the size class:
 ## 5. Training
 
 Select the model with `make train size=small` (default, 100M), `size=medium` (200M), or
-`size=xlarge` (1.5B, cloud-only). All use 131,072 tokens/step. The medium run trains one
-pass over the ~9.15B-token Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla (~4.1B
-for 203M) - deliberate overtraining to minimize loss: 70,000 steps, lr 4e-4, output
+`size=xlarge` (650M, the local max). All use 131,072 tokens/step. The medium run trains
+one pass over the ~9.15B-token Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla
+(~4.1B for 203M) - deliberate overtraining to minimize loss: 70,000 steps, lr 4e-4, output
 `checkpoints/wiki-200M/`.
-xlarge needs ~24 GB for fp32 params + grads + AdamW before activations, so it is not
-runnable on the 16 GB 4080 (`make train size=xlarge` refuses below 40 GB). `make data-xl`
-builds the ~29.6B-token corpus (36 FineWeb-Edu `sample-100BT` shards + Wikipedia, separate
-from `data-mix`); 226k steps is one pass.
+xlarge uses batch 1 × grad-accum 128 (same 131k tokens/step), 24 layers × 1536, and
+~13-15 GB VRAM; one pass over `data-mix` is 70,000 steps (~7 days). A 1-step smoke is
+required; if it OOMs, use 600M.
 
 `configs/wiki-100m.toml` (the 100M run):
 

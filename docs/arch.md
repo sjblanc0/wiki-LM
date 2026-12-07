@@ -26,7 +26,7 @@ Three sizes share the architecture (the diagram shows the 100M variant):
 |---|---|---|---|---|---|
 | `wiki-100m` (small) | 768 | 12 | 12 / 4 | 2048 | ≈100.7M |
 | `wiki-200m` (medium) | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M |
-| `wiki-1.5b` (xlarge, cloud-only) | 2048 | 32 | 16 / 4 | 5632 | ≈1.51B |
+| `wiki-650m` (xlarge) | 1536 | 24 | 12 / 4 | 4224 | ≈683M |
 
 ## The forward pass
 
