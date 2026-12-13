@@ -1,116 +1,155 @@
-# wiki-LM - Design
+# wiki-LM design notes
 
-Status: pipeline + model + training loop are implemented and smoke-tested (synthetic
-end-to-end in `pytest`, plus a real-data run on a wikitext shard).
+These are my notes on how wiki-LM is put together and why. The README covers
+the commands; `arch.md` walks through the model code block by block. This
+file is the reasoning in between.
 
----
+## 1. What this is
 
-## 1. Goal
+The goal is small: train a decoder-only language model from scratch, on a
+single GPU, and end up with something that can chat. The first version was
+100M parameters trained on English Wikipedia
+(`wikimedia/wikipedia`, the `20231101.en` dump). Since then the code has
+grown to cover four sizes, up to a 1.5B model that needs rented hardware, and
+the training data has grown with it. The shape of the work has not changed:
+download text, tokenize it, pack it into token files, train, then fine-tune
+on conversations.
 
-Train a decoder-only language model from scratch on English Wikipedia
-(`wikimedia/wikipedia`, dump `20231101.en`) using current LLM techniques, on a single
-CUDA GPU (16 GB class). The result is a small, overtrained base model (~100M params) whose
-training is reproducible end to end, plus a short fine-tuning phase that turns it into a
-chat model.
-
-## 2. System overview
+## 2. How the pieces fit together
 
 ![wiki-LM data and training pipeline](images/pipeline.svg)
 
-Each stage is a standalone CLI that writes one artifact to disk; later stages only read
-earlier artifacts. No services, no in-memory handoff, every stage resumable/re-runnable.
+Each step is its own command-line tool. A tool reads files from disk, does one
+job, and writes its output back to disk. The next tool reads those files. There
+are no servers and nothing passes data through memory from one stage to the
+next, which means any stage can be stopped and rerun on its own.
 
-## 3. Data ingestion
+## 3. Data
 
 `make data` builds one of two corpora:
-- `size=medium` (default) → `data/wiki-200M`, ~9.15B tokens, for the 200M.
-- `size=large` → `data/wiki-650M`, ~34B tokens, shared by the 650M and the 1.5B (massive,
-  cloud-only); it reuses `data/sources/wiki` + `data/sources/fineweb` and adds more
-  FineWeb-Edu, OpenWebMath, StarCoderData Python, Unix manpages, Wikisource, and
-  Cosmopedia v2, encoded with the same `data/wiki-200M/tokenizer.json`.
 
-### 3.1 Fetch + clean — `wikilm-fetch`
+- `size=medium` (the default) builds `data/wiki-200M`, about 9.15B tokens,
+  for the 200M model.
+- `size=large` builds `data/wiki-650M`, about 34B tokens, shared by the 650M
+  and the 1.5B. It reuses the Wikipedia and FineWeb-Edu token files from the
+  medium build and adds the rest of the mix below. Everything is encoded with
+  the same tokenizer, `data/wiki-200M/tokenizer.json`.
 
-- **Wikipedia:** pinned
-  [`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia) (config
-  `20231101.en`) at revision `b04c8d1ceb2f5cd4588862100d08de323dccfbaa`, 41 parquet
-  shards ≈ 14 GB → `data/sources/clean/` (≈ 19 GB JSONL, 6.08M docs). Pre-extracted text from the
+### 3.1 Fetch and clean: `wikilm-fetch`
+
+Two datasets make up the medium corpus.
+
+- **Wikipedia.** The Hugging Face dataset
+  [`wikimedia/wikipedia`](https://huggingface.co/datasets/wikimedia/wikipedia),
+  config `20231101.en`, pinned at revision
+  `b04c8d1ceb2f5cd4588862100d08de323dccfbaa`. That is 41 parquet shards,
+  about 14 GB, which clean down to roughly 19 GB of JSONL with 6.08M
+  documents in `data/sources/clean/`. The text comes pre-extracted from the
   official [Wikimedia dumps](https://dumps.wikimedia.org/enwiki/20231101/).
-- **FineWeb-Edu:** pinned
-  [`HuggingFaceFW/fineweb-edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)
-  config `sample-10BT` at revision `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9`, first 6
-  shards (≈ 13 GB) -> `data/sources/clean-fineweb/`. FineWeb files live under `sample/10BT/` and
-  have no `<split>-` prefix, so `fetch` takes `--prefix` and `--no-split-filter`.
-- Both use `hf_hub_download` (resumable) and the same pyarrow clean (collapse whitespace,
-  drop docs < 200 chars) → one JSON object per line; each writes a `manifest.json` with
-  repo/revision/doc/char counts.
-- **large additions:** OpenWebMath (parquet, `text`), StarCoderData Python (parquet,
-  `content`, whitespace preserved; gated — accept the terms + `hf auth login`), manpages
-  (JSONL, `messages` flattened), English Wikisource (parquet, `text`, pinned
-  `20231201.en`), and Cosmopedia v2 (parquet, `text`, synthetic textbooks). `fetch`
-  supports parquet, JSONL, and JSONL.GZ with `--text-column` and `--preserve-whitespace`.
-- `--max-shards N --limit-docs M` enable partial runs; the same code path works on any HF
-  parquet/JSONL dataset.
+- **FineWeb-Edu.** [`HuggingFaceFW/fineweb-edu`](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu),
+  config `sample-10BT`, pinned at revision
+  `87f09149ef4734204d70ed1d046ddc9ca3f2b8f9`. I use the first 6 shards
+  (about 13 GB), which land in `data/sources/clean-fineweb/`. FineWeb's files
+  sit under `sample/10BT/` without a `<split>-` prefix, which is why `fetch`
+  needs `--prefix` and `--no-split-filter` for this dataset.
 
-### 3.2 Tokenizer — `wikilm-tokenize`
+Both go through the same download (resumable, via `hf_hub_download`) and the
+same cleanup: collapse whitespace, drop documents under 200 characters, write
+one JSON object per line. Each run writes a `manifest.json` recording the
+repo, revision, and document and character counts.
 
-- Samples 256 MB from each cleaned corpus (512 MB total) → byte-level BPE, 32,768 vocab
-  including `<|endoftext|>`, `<|user|>`, `<|assistant|>`, `<|end|>` (ids 0–3).
-- Writes `data/wiki-200M/tokenizer.json`. The 100M model used the Wikipedia-only
-  `data/wiki-100M/tokenizer.json`; the 200M and large use the mixed tokenizer. The large corpus
-  reuses it rather than retraining: code/math are byte-level safe, and a new tokenizer
-  would invalidate `data/wiki-200M`, `data/sources/wiki`, and the 200M checkpoint.
-- Changing the special-token set after this point invalidates the tokenizer, the token
-  bins, and the pretrained model.
+The large corpus adds five more sources. OpenWebMath and Cosmopedia v2 are
+parquet files with a `text` column. StarCoderData (Python only) uses
+`content` and keeps its whitespace as is; it is gated, so you have to accept
+the terms on the dataset page and run `hf auth login` once. The manpages
+dataset is JSONL with a `messages` field, which gets flattened to plain text.
+English Wikisource is parquet pinned at `20231201.en`. The fetcher handles
+parquet, JSONL, and JSONL.GZ, with `--text-column` and
+`--preserve-whitespace` for the odd cases.
 
-### 3.3 Encode — `wikilm-prepare` (per source)
+`--max-shards N --limit-docs M` stops a fetch early. It is the same code
+path, just on less data, which makes it handy for a quick check.
 
-- Runs once per corpus with the mixed tokenizer: `data/sources/clean → data/sources/wiki` and
-  `data/sources/clean-fineweb → data/sources/fineweb`.
-- Each output has `train.bin`/`val.bin` (uint16) + `meta.json`; the **first 5,000 docs per
-  source** become validation.
-- Parallel per-shard encoding (`--workers 8`), resumable per shard via done markers; an
-  output whose `meta.json` matches the input doc counts and tokenizer is skipped outright.
-- For large, the same tokenizer encodes the new sources into
-  `data/sources/{fineweb-xl,math,code,unix,wikisource,cosmopedia}`; `data/sources/wiki`
-  and `data/sources/fineweb` are reused.
-- `uint16` requires vocab < 65,536 — asserted.
+### 3.2 Tokenizer: `wikilm-tokenize`
 
-### 3.4 Mix — `wikilm-mix`
+The tokenizer is a byte-level BPE with a 32,768 vocabulary. It trains on a
+sample of the cleaned text, 256 MB from each corpus (512 MB in total). Four
+of the ids are special tokens, and their order matters because everything
+downstream depends on it:
 
-- Concatenates the per-source train bins, capping each at `MIX_TOKENS` (default 4.6B) →
-  `data/wiki-200M/train.bin` (≈ 9.15B unique tokens, 50/50); val is the concatenation of both
-  per-source val bins.
-- Random window sampling over the mixed bin yields a ~50/50 corpus mix; no duplication
-  inside a source.
-- `data/wiki-200M/meta.json` records total and per-source token counts; `train.py` checks vocab.
-- The large mix takes per-source caps (`--tokens 4.6B,25B,25B,2B,2B,0.1B,0.5B,2B`) and
-  writes `data/wiki-650M`; `data/wiki-200M` is never touched by it.
+- `0` — `<|endoftext|>`, the document separator used in pretraining
+- `1` — `<|user|>`
+- `2` — `<|assistant|>`
+- `3` — `<|end|>`, which ends an assistant turn (see §6)
 
-### 3.5 large corpus — `make data size=large`
+The 200M and large corpora use this mixed tokenizer, written to
+`data/wiki-200M/tokenizer.json`. The original 100M model used a
+Wikipedia-only tokenizer at `data/wiki-100M/tokenizer.json`. I reuse the
+mixed tokenizer for the large corpus instead of training a new one. Byte-level
+BPE copes fine with code and maths, and a new tokenizer would invalidate the
+200M corpus, its source token files, and the trained 200M checkpoint all at
+once.
 
-- Wikipedia (reuse) + FineWeb-Edu 24 shards of `sample-100BT` (~18B) + OpenWebMath 16
-  shards (~2B) + StarCoderData Python 12 shards (~2B) + manpages (~0.01B) + English
-  Wikisource 5 files (~0.45B) + Cosmopedia v2 12 shards (~2B); total ~34B.
-- The per-source bins are concatenated with per-source caps into `data/wiki-650M`; the 200M
-  corpus `data/wiki-200M` and its running checkpoint are untouched.
-- The 650M trains 258,000 steps (33.8B tokens, one full pass) on it — overtrained
-  (~49.5 tok/param, like the smaller models). The 1.5B (massive) trains 231,000 steps
-  (30.28B tokens = 20.05 tok/param) — at least the Chinchilla optimum, all unique since
-  the ~34B corpus exceeds the budget.
+One hard rule follows from this: once the tokenizer exists, do not change the
+special tokens. Doing so renumbers token ids, which quietly invalidates the
+token files and any model trained on them.
 
-Training reads the mixed bins via `np.memmap` (`src/wikilm/data.py`): each step samples
-random contiguous `seq_len` windows, so the ~9B/34B-token corpora never enter RAM.
+### 3.3 Encoding: `wikilm-prepare`
 
-## 4. Model architecture
+Each source is encoded once, into its own folder under `data/sources/`
+(`wiki`, `fineweb`, and for the large corpus `fineweb-xl`, `math`, `code`,
+`unix`, `wikisource`, `cosmopedia`). Encoding runs in parallel across shards
+(`--workers 8`) and is resumable: each shard leaves a done marker when it
+finishes. If an output's `meta.json` already matches the input document
+count and the tokenizer, the whole source is skipped.
+
+Each source folder gets `train.bin` and `val.bin` as uint16 token arrays,
+plus a `meta.json`. The first 5,000 documents of each source go to
+validation. Uint16 storage only works while the vocabulary fits under
+65,536 tokens, and the code checks that.
+
+### 3.4 Mixing: `wikilm-mix`
+
+Mixing joins the per-source train files together, capping how much of each
+source is used. For the medium corpus the cap is 4.6B tokens per source
+(`MIX_TOKENS` in the Makefile), which gives `data/wiki-200M/train.bin` at
+about 9.15B tokens, split evenly between Wikipedia and FineWeb-Edu. The
+validation file is the two per-source validation files joined together.
+`data/wiki-200M/meta.json` records the total and per-source counts, and the
+trainer checks the vocabulary size against it before starting.
+
+During training, batches are random windows drawn from the mixed file, so the
+two sources end up roughly even without any per-step balancing. Nothing is
+duplicated within a source.
+
+### 3.5 The large corpus
+
+`make data size=large` adds FineWeb-Edu's larger sample (24 shards of
+`sample-100BT`, about 18B tokens), OpenWebMath (16 shards, about 2B),
+StarCoderData Python (12 shards, about 2B), manpages (about 0.01B), English
+Wikisource (5 files, about 0.45B), and Cosmopedia v2 (12 shards, about 2B).
+Together with Wikipedia that is about 34B tokens. The mixed token file is
+built with per-source caps (`4.6B,25B,25B,2B,2B,0.1B,0.5B,2B`).
+
+Building the large corpus never touches `data/wiki-200M` or its checkpoints.
+The 650M model trains one pass over it: 258,000 steps at 131,072 tokens per
+step is 33.8B tokens, about 49.5 tokens per parameter, which is a lot for a
+model this size but in line with the smaller ones. The 1.5B trains for
+231,000 steps (30.28B tokens, about 20 tokens per parameter); since the
+corpus is bigger than that, every token it sees is new.
+
+One detail worth knowing: the trainer memory-maps the token file
+(`np.memmap` in `src/wikilm/data.py`) and samples random windows from it. The
+corpus never has to fit in RAM, which is what makes a 34B-token file
+manageable on a machine with 30 GB.
+
+## 4. The model
 
 ![wiki-LM decoder architecture](images/model.svg)
 
-Component-by-component explanation (what each term does and why it's used):
-[`arch.md`](arch.md).
-
-Three sizes share this architecture (the diagram and parameter table below are the 100M
-variant):
+`arch.md` explains each part as it appears in the code. All four sizes use
+the same architecture; the table below is what changes. (The diagram and the
+parameter count below it are for the 100M model.)
 
 | size | config | dim | layers | heads / KV | ffn | params | output |
 |---|---|---|---|---|---|---|---|
@@ -119,7 +158,7 @@ variant):
 | large | `configs/wiki-650m.toml` | 1536 | 24 | 12 / 4 | 4224 | ≈683M | `checkpoints/wiki-650M` |
 | massive | `configs/wiki-1.5b.toml` | 2048 | 32 | 16 / 4 | 5632 | ≈1.51B | `checkpoints/wiki-1.5B` |
 
-The 100M parameter table:
+Where the 100M parameters go:
 
 | Component | Shape | Params |
 |---|---|---|
@@ -137,40 +176,31 @@ The 100M parameter table:
 | RMSNorm (25 × 768) | | 19,200 |
 | **Total** | | **≈ 100,682,496** |
 
-Modern architectural choices, all standard for the size class:
+The design choices are the usual ones for a small Llama-style model:
 
-- **Pre-norm RMSNorm** (eps 1e-5) — stable deep training, cheaper than LayerNorm.
-- **RoPE** (θ = 10000, interleaved/GPT-NeoX layout) — positional encoding baked into Q/K.
-- **GQA 3:1** — 12 query heads, 4 KV heads; cuts KV cache/attention cost without real loss.
-- **SwiGLU MLP** — 768 → 2048 → 768 with SiLU gating.
-- **Tied embeddings** — lm_head shares tok_emb weights; saves ~25M params, standard below 1B.
-- **Causal SDPA** — `scaled_dot_product_attention(is_causal=True)`; on CUDA this dispatches
-  to the FlashAttention backend.
+- **RMSNorm before each sub-block** (pre-norm, eps 1e-5). It keeps deep
+  training stable and is a little cheaper than LayerNorm.
+- **RoPE** with theta 10000, in the interleaved (GPT-NeoX) layout. Position
+  is baked into the query and key vectors rather than added to the input.
+- **Grouped-query attention.** In the 100M: 12 query heads share 4 key/value
+  heads. That cuts the attention cost with, in practice, no real quality loss
+  at this size.
+- **SwiGLU feed-forward blocks.** 768 to 2048 and back, with the SiLU gating
+  that gives SwiGLU its name.
+- **Tied embeddings.** The output head reuses the input embedding matrix,
+  which saves about 25M parameters on the 100M and is standard practice
+  under a billion parameters. All sizes here tie them.
+- **Causal attention through SDPA**
+  (`scaled_dot_product_attention(is_causal=True)`). On CUDA this ends up on
+  the FlashAttention backend.
 
 ## 5. Training
 
-Select the model with `make train size=small` (default, 100M), `size=medium` (200M),
-`size=large` (650M, the local max), or `size=massive` (1.5B, cloud-only). All use
-131,072 tokens/step. The medium run trains
-one pass over the ~9.15B-token Wikipedia + FineWeb-Edu mix, which is ~2.2× Chinchilla
-(~4.1B for 203M) - deliberate overtraining to minimize loss: 70,000 steps, lr 4e-4, output
-`checkpoints/wiki-200M/`.
-large uses batch 8 × grad-accum 16 (same 131k tokens/step), 24 layers × 1536, 8-bit
-AdamW states, and gradient checkpointing; the smoke measured 14,483 tok/s (1.50× the
-batch-1/fp32 baseline) and 11,739 MiB peak total. 258,000 steps over `data/wiki-650M`
-(33.8B tokens, one pass) is ~27.0 days. `eval_batch_size=1` with `eval_steps=100`
-preserves the same 100 validation windows as the original batch-1/eval-100 setup.
+You pick the size with `make train size=small|medium|large|massive`
+(`small` is the default). Every size trains at 131,072 tokens per step; the
+configs just split those tokens into microbatches differently.
 
-massive (1.5B) runs 231,000 steps over the same `data/wiki-650M`, lr 1.5e-4 — 30.28B
-tokens, all unique (the ~34B corpus exceeds the budget) = 20.05 tok/param, at least the
-Chinchilla optimum for that size (the smaller models are deliberately overtrained). It
-is cloud-only: 8-bit AdamW + batch 8 × accum 16 (same 131k tokens/step); fp32 params +
-grads are ~12 GB and 8-bit optimizer states ~3 GB before activations.
-`make train size=massive` refuses below 40 GB free VRAM (reference: 1× H100 80 GB ≈
-7–9 days; fallback batch 4 × accum 32 if a cloud smoke OOMs; 8× H100 would need FSDP,
-out of scope).
-
-`configs/wiki-100m.toml` (the 100M run):
+The 100M run is the reference setup:
 
 | Hyperparameter | Value |
 |---|---|
@@ -187,9 +217,35 @@ out of scope).
 | eval | every 1000 steps, 100 deterministic windows |
 | checkpoint | every 1000 steps + `last.pt` (auto-resume) |
 
-`batch_size` is the only VRAM-dependent knob; `grad_accum` compensates so the effective
-batch (`batch × accum × seq` = 131,072 tok/step) and therefore the total token budget stay
-identical on any GPU — only wall-clock changes:
+The 200M run is the same recipe on the mixed corpus: 70,000 steps at lr 4e-4,
+one pass over about 9.17B tokens. That is roughly 2.2 times the
+Chinchilla-optimal amount for a 200M model (about 4.1B tokens, per Hoffmann
+et al. 2022). Training small models long has turned out to be a cheap way to
+get a lower loss, so I do it on purpose. It took about 56 hours and used 8-9
+GB of VRAM. Output goes to `checkpoints/wiki-200M/`.
+
+The 650M is the largest model I can run locally. It uses batch 8 with
+16 accumulation steps (the same 131,072 tokens per step), 8-bit AdamW
+optimizer states, and gradient checkpointing. A smoke run measured 14,483
+tokens/second against 9,673 for batch 1 with fp32 AdamW, peaking at
+11,739 MiB of GPU memory. Batch 16 was slower and heavier; batch 32 ran out
+of memory. At that rate the full 258,000 steps take about 27 days.
+`eval_batch_size=1` with `eval_steps=100` keeps validation on the same 100
+windows the original batch-1 setup used, so val losses stay comparable.
+
+The 1.5B needs rented hardware. It also uses 8-bit AdamW at batch 8 × 16.
+Roughly speaking, fp32 weights and gradients take about 12 GB and the 8-bit
+optimizer states about 3 GB, before activations. `make train size=massive`
+checks for at least 40 GB free and refuses otherwise. One H100 with 80 GB
+should finish in 7-9 days. If a smoke run on the rented box runs out of
+memory, `batch=4` with 32 accumulation steps is the fallback, at the same
+effective batch. Splitting one model across several GPUs would need
+sharding code this repo does not have.
+
+On the microbatch question: `batch_size` is the only knob that depends on
+the GPU. `grad_accum` compensates so the effective batch
+(`batch × accum × seq` = 131,072 tokens per step) stays the same everywhere,
+and with it the total token budget. Only the wall-clock time changes.
 
 | GPU VRAM | batch_size | grad_accum |
 |---|---|---|
@@ -199,77 +255,79 @@ identical on any GPU — only wall-clock changes:
 | 24 GB | 8 | 16 |
 | 40–80 GB | 16–32 | 8–4 |
 
-Keeping the effective batch fixed is what makes runs comparable across hardware. Raising
-`batch_size` on a big GPU only speeds up wall-clock. `eval_batch_size` (default: same as
-`batch_size`) lets the training microbatch grow while the validation windows stay fixed.
-The 650M on 16 GB uses batch 8 × accum 16 with 8-bit AdamW + gradient checkpointing; the
-100M/200M fp32 runs use the 4 × 32 row. `make train ... batch=N` overrides the training
-microbatch and derives `grad_accum = tokens_per_step / (N × seq_len)`; `accum=` forces a
-value and `tps=` changes the target tokens/step.
+`eval_batch_size` (which defaults to `batch_size`) is what lets the training
+microbatch grow without dragging the validation windows along with it. The
+650M on 16 GB runs batch 8 × 16 with 8-bit AdamW and gradient checkpointing;
+the 100M and 200M, which fit comfortably, run fp32 AdamW at 4 × 32. From the
+command line, `make train ... batch=N` picks the microbatch and derives the
+accumulation count from `tokens_per_step`; `accum=` overrides it directly and
+`tps=` changes the tokens-per-step target.
 
-Modern techniques: bf16 + FlashAttention backend, weight-decay split, WSD over cosine,
-gradient accumulation as the single-GPU substitute for DDP, `torch.compile`, deterministic
-validation, resumable checkpoints.
+The rest is fairly standard one-GPU practice: bf16 with the FlashAttention
+backend, separate weight decay for 1-D and 2-D parameters, a
+warmup-stable-decay schedule instead of cosine, gradient accumulation in
+place of distributed training, `torch.compile`, and checkpoints that resume
+cleanly. A finished `checkpoints/wiki-100M/last.pt` is the starting point
+for the fine-tuning in §6.
 
-The resulting `checkpoints/wiki-100M/last.pt` is the initialization for §6.
+## 6. Fine-tuning for chat (SFT)
 
-## 6. Conversational fine-tuning (SFT)
+A pretrained model continues text; it does not hold a conversation. The fix
+here is a short second training pass on chat data. The model itself does not
+change: same weights, same forward pass, same architecture as §4. What
+changes is the data, the special tokens the tokenizer already reserves, and
+which token positions count toward the loss.
 
-The base model is a text continuer, not an assistant. A second, much shorter training phase
-turns it into a chat model. **The model architecture does not change** — same weights, same
-forward pass, same diagram (§4). What changes: the tokenizer's special tokens, the training
-data, and which positions contribute to the loss.
+### 6.1 The chat format
 
-### 6.1 Chat template & special tokens
-
-The tokenizer must be trained with four special tokens, in this order (ids are stable):
-
-- `0` — `<|endoftext|>`: document separator (pretraining)
-- `1` — `<|user|>`: user turn marker
-- `2` — `<|assistant|>`: assistant turn marker
-- `3` — `<|end|>`: end of assistant turn
-
-All four fit inside the 32,768 vocab — the BPE merge budget shrinks by 3, and the model's
-embedding matrix and config are unchanged. Changing the special-token set **after** the
-tokenizer is trained changes every token id, which invalidates the tokenizer, the token
-bins, and any model trained on them. Train the final tokenizer once, in phase 1.
-
-Exact template (no separators beyond the tokens):
+Conversations are rendered with the special tokens from §3.2:
 
 ```text
 <|user|>{user text}<|assistant|>{assistant text}<|end|>
 ```
 
-Multi-turn conversations concatenate turns. `<|user|>` and `<|assistant|>` are always
-injected by the template; the only special token the model must learn to emit is
-`<|end|>`, which ends its turn.
+Turns pile up one after another in multi-turn conversations. `<|user|>` and
+`<|assistant|>` are always inserted by the rendering code; the one token the
+model has to learn to produce on its own is `<|end|>`, and it is also what
+stops generation.
 
-### 6.2 Loss masking
+### 6.2 Which tokens get a loss
 
-`CrossEntropyLoss(ignore_index=-1)` already does the work. For each conversation, tokenize
-the rendered turns, then set labels to the token ids **only** on assistant content and its
-terminating `<|end|>`; set every other label (user text, all markers, prompt) to `-1`. The
-model is trained to answer and stop, never to imitate the user.
+Only assistant text is supervised. Each conversation is rendered as above,
+and the label for a position is the token id only if that position is
+assistant content or the closing `<|end|>`. Everything else (user text,
+markers, the prompt) gets label `-1`, which `CrossEntropyLoss` ignores. So
+the model learns to answer and then stop, and is never trained to imitate
+the user.
 
-### 6.3 Data
+### 6.3 The data
 
-- Sources: [`HuggingFaceTB/smoltalk`](https://huggingface.co/datasets/HuggingFaceTB/smoltalk)
-  `smol-magpie-ultra` (6 parquet shards, revision `5feaf2fd…`, Apache-2.0) and
-  [`HuggingFaceH4/ultrachat_200k`](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k)
-  `train_sft` (3 shards, revision `8049631c…`, MIT). Schema: `messages` (multi-turn).
-- All four configs load both sources (150k conversations each) into
-  `data/sft/raw/<name>/`, deduped by exact message-list hash — roughly 10× more usable
-  conversations than the original single-shard recipe.
-- Rules: skip, never truncate, conversations longer than `max_seq_len` (truncating drops
-  the terminal `<|end|>`); keep only user/assistant roles; supervise assistant content and
-  `<|end|>` only; drop empty/invalid conversations; dedup exact duplicates; deterministic
-  shuffle by seed, then 1,000 held out for validation.
+Two datasets, both loaded in full by each config:
+
+- [`HuggingFaceTB/smoltalk`](https://huggingface.co/datasets/HuggingFaceTB/smoltalk),
+  the `smol-magpie-ultra` shards (6 parquet files, revision `5feaf2fd…`,
+  Apache-2.0)
+- [`HuggingFaceH4/ultrachat_200k`](https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k),
+  `train_sft` (3 shards, revision `8049631c…`, MIT)
+
+Each config takes up to 150,000 conversations from each source into
+`data/sft/raw/<name>/` and removes exact duplicates across the two sources
+by hashing the message list. That is roughly ten times as much usable data
+as the original single-shard recipe. A few rules keep the data clean:
+
+- Conversations longer than `max_seq_len` are dropped, never truncated.
+  Truncating would cut off the final `<|end|>` and teach the model to keep
+  going instead of stopping.
+- Only user and assistant roles are kept.
+- Empty or invalid conversations are dropped.
+- The data is shuffled with the config seed, and 1,000 conversations are
+  held out for validation.
 
 ### 6.4 Training
 
-- Initialize from the base checkpoint (weights only; fresh optimizer — the pretraining
-  optimizer state is deliberately not reused).
-- Per-size recipe (`base` → `out`):
+Fine-tuning starts from the pretrained weights only. The pretraining
+optimizer state is deliberately thrown away, since it was tuned for a
+different data distribution and learning rate.
 
 | size | config | base → out | batch × accum | peak LR |
 |---|---|---|---|---|
@@ -278,70 +336,89 @@ model is trained to answer and stop, never to imitate the user.
 | 650M | `configs/sft-650m.toml` | `wiki-650M` → `wiki-650M-sft` | 2 × 16 | 2e-5 |
 | 1.5B | `configs/sft-1.5b.toml` | `wiki-1.5B` → `wiki-1.5B-sft` | 8 × 4 | 1e-5 |
 
-- All keep 32,768 tokens/step; AdamW (8-bit for 650M/1.5B), 100-step warmup, cosine
-  decay to 10%, 2 epochs, weight decay 0, grad clip 1.0, bf16 on CUDA. The 650M SFT also
-  uses gradient checkpointing.
-- Run `make sft size=<small|medium|large|massive>` (default `small` = 100M) and chat via
-  `make chat size=...`.
-- Right-pad with token 0 and label -1; the causal mask means real positions never attend to
-  padding.
-- Output: `checkpoints/wiki-100M-sft/last.pt` and `log.csv` (assistant-token loss only).
-- The 200M uses the same recipe: `configs/sft-200m.toml` (`make sft size=medium`), initialized
-  from `checkpoints/wiki-200M/last.pt` with the mixed tokenizer, output
-  `checkpoints/wiki-200M-sft/`; chat with it via `make chat size=medium`.
+Every config trains at 32,768 tokens per step for 2 epochs, with a 100-step
+warmup, cosine decay to 10% of the peak, no weight decay, gradient clipping
+at 1.0, and bf16 on CUDA. The 650M and 1.5B use 8-bit AdamW; the 650M also
+turns on gradient checkpointing so it fits in 16 GB. Sequences are padded on
+the right with token 0 and label `-1`; because attention is causal, real
+tokens never attend to the padding.
+
+Run it with `make sft size=small|medium|large|massive` (default `small`)
+and talk to the result with `make chat size=...`. The output is a
+`last.pt` and a `log.csv` per model, for example
+`checkpoints/wiki-100M-sft/last.pt`. The loss in that log only counts
+assistant tokens, so it is not directly comparable to the pretraining loss.
 
 ### 6.5 Inference
 
-`wikilm-chat` renders the template every turn, keeps the conversation history, samples
-(temperature 0.7, top-k 50, max 512 new tokens), and stops on `<|end|>` (id 3).
+`wikilm-chat` renders the same template every turn, keeps the history, and
+samples with temperature 0.7 and top-k 50, up to 512 new tokens, stopping at
+`<|end|>` (id 3).
 
 ![SFT pipeline](images/sft.svg)
 
-## 7. Design decisions & rejected alternatives
+## 7. Decisions I made, and why
 
-1. **Memmap uint16 token bins instead of streaming `datasets` at train time.** A training
-   step never touches the hub or unpacks parquet; all I/O happens once in `prepare`.
-   Cost: ~12 GB extra disk + one extra stage. Rationale: reproducibility and resume.
-2. **Pin torch `2.14.1+cu126`, not the latest cu13 build.** cu126 needs driver ≥ 525;
-   cu13.2 needs ≥ 605. The lower floor maximizes hardware compatibility (525 is the CUDA
-   12 baseline). Cost: one minor version.
-3. **Tied embeddings.** ~20% param saving; standard below 1B params, and kept for the
-   1.5B here — all four sizes tie them.
-4. **Overtrain small models: 100M on 5.9B tokens (~3× Chinchilla-optimal), 200M on ~9.15B
-   unique mixed tokens (~2.3×).** For small models, overtraining is the current quality
-   win, not raw scale (Llama-3 practice). Chinchilla reference:
-   [Hoffmann et al., 2022](https://arxiv.org/abs/2203.15556).
-5. **WSD over cosine.** Constant-rate throughput with decay only in the final 10%.
-6. **Train the BPE on the corpus (not reuse GPT-2/tiktoken).** Corpus-specific vocab
-   improves token efficiency on Wikipedia text; 512 MB sample is enough for stability.
+1. **Token files on disk instead of streaming a dataset during training.**
+   A training step never talks to the hub and never unpacks parquet; all of
+   that happens once, in `prepare`. The cost is about 12 GB of extra disk
+   and one more stage. The payoff is that training is reproducible and a
+   restarted run reads exactly what the first attempt read.
 
-## 8. Invariants (asserted in code, not just documented)
+2. **PyTorch 2.14.1 with CUDA 12.6, not the newest CUDA 13 build.** The cu126
+   wheels need driver 525 or newer; the cu13.2 wheels need 605. Keeping the
+   lower floor is worth one minor version, since it covers a lot more
+   hardware.
 
-- `meta.json.vocab_size == model.vocab_size` or `train.py` exits with a clear error.
-- vocab < 65,536 (must fit uint16) or `prepare.py` exits.
-- validation = first 5,000 docs in fixed shard order → deterministic split.
-- checkpoints persist torch *and* NumPy RNG state; written tmp→rename so an interrupt
-  cannot corrupt `last.pt`.
-- The chat template is byte-identical in `sft.py` and `chat.py`; changing it invalidates
-  the SFT model just like changing the tokenizer's special tokens.
+3. **Tied embeddings everywhere.** Sharing the embedding matrix with the
+   output head saves roughly a fifth of the parameters, which matters at
+   these sizes. It is the common choice below a billion parameters, and I
+   kept it for the 1.5B too.
+
+4. **Train the small models long.** The 100M sees 5.9B tokens (about three
+   times its Chinchilla-optimal amount) and the 200M sees about 9.15B unique
+   tokens (about 2.3 times). For small models, extra epochs buy more quality
+   per dollar than extra parameters do, which is also how the Llama 3 models
+   were trained. The reference is Hoffmann et al., 2022.
+
+5. **Warmup-stable-decay instead of cosine.** The learning rate stays
+   constant for most of the run and only decays over the last 10%. That
+   gives steady throughput and leaves a usable checkpoint at any point,
+   which matters when a run lasts weeks.
+
+6. **Train the tokenizer on this corpus.** A borrowed GPT-2 or tiktoken
+   vocabulary would waste merges on text unlike anything here. A 512 MB
+   sample was plenty to get a stable BPE that handles Wikipedia text well.
+
+## 8. Invariants the code checks
+
+Some of these are easy to break by accident, so the code refuses to run
+rather than training on something subtly wrong:
+
+- `meta.json.vocab_size` must equal the model's `vocab_size`, or `train.py`
+  exits with an error.
+- The vocabulary must stay under 65,536 tokens so it fits in the uint16
+  token files, or `prepare.py` exits.
+- Validation is always the first 5,000 documents in fixed shard order, so
+  the split never drifts between runs.
+- Checkpoints store both the PyTorch and NumPy RNG states, and are written
+  to a temporary file and renamed into place, so an interrupted write cannot
+  corrupt `last.pt`.
+- The chat template in `sft.py` and `chat.py` must stay byte-for-byte
+  identical. Changing it invalidates the chat model, just like changing the
+  tokenizer's special tokens would.
 
 ## 9. Reproducibility
 
-- Toolchain (uv binary, Python 3.12, wheel cache, venv) all live **inside the project
-  directory** — nothing global.
-- `uv.lock` pins every dependency; the same lock drives an optional digest-pinned
-  `Dockerfile` (`nvidia/cuda:12.8.1-cudnn-devel` by SHA).
-- Datasets pinned to git revisions (Wikipedia `b04c8d1c…`, FineWeb-Edu `87f09149…`);
-  each `manifest.json` records what was downloaded.
-- Split order, seeds, and RNG-state checkpoints make the training *methodology* reproducible
-  on any CUDA GPU (driver ≥ 525). Bit-exact weight parity is only guaranteed on the same
-  GPU architecture + driver + software stack — a property of GPU non-determinism, not a
-  project limitation.
-
-## 10. Out of scope (current)
-
-DPO / preference optimization, RLHF, KV-cache sampling, multi-GPU/FSDP, FP8, muP,
-FlashAttention-3, a web/GUI chat front-end, and downstream benchmark suites. The chat
-model is a learning artifact, not a useful assistant: at 100M parameters it will learn the
-shape of dialogue and simple instruction-following, and little else. Evaluation today is
-validation loss/perplexity, samples, and fixed-prompt chat transcripts.
+- The toolchain (uv binary, Python 3.12, wheel cache, virtualenv) lives
+  inside the project directory. Nothing is installed globally.
+- `uv.lock` pins every dependency, and the optional Docker image builds from
+  the same lock on a digest-pinned base (`nvidia/cuda:12.8.1-cudnn-devel`).
+- Datasets are pinned to git revisions (Wikipedia `b04c8d1c…`, FineWeb-Edu
+  `87f09149…`), and each `manifest.json` records what was actually
+  downloaded.
+- Fixed split order, fixed seeds, and RNG state in every checkpoint make
+  the training *method* reproducible on any CUDA GPU with driver 525 or
+  newer. Bit-exact weights are only guaranteed on the same GPU, driver, and
+  software stack. That is a property of how GPUs work, not something this
+  project can fix.
