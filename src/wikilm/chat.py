@@ -21,28 +21,35 @@ def generate(
     end_id: int,
 ) -> torch.Tensor:
     model.eval()
+
     for _ in range(max_new_tokens):
         logits, _ = model(idx[:, -model.cfg.max_seq_len :])
         logits = logits[:, -1, :].float()
+
         if temperature <= 0:
             nxt = logits.argmax(-1, keepdim=True)
         else:
             logits = logits / temperature
+
             if top_k:
                 k = min(top_k, logits.size(-1))
                 cut = torch.topk(logits, k).values[:, -1:]
                 logits = logits.masked_fill(logits < cut, float("-inf"))
+
             nxt = torch.multinomial(torch.softmax(logits, dim=-1), num_samples=1)
+
         idx = torch.cat([idx, nxt], dim=1)
+
         if nxt.item() == end_id:
             break
+
     return idx
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Chat with a wiki-LM SFT checkpoint")
-    ap.add_argument("--ckpt", default="checkpoints/wiki-100m-sft/last.pt")
-    ap.add_argument("--tokenizer", default="data/tokenizer.json")
+    ap.add_argument("--ckpt", default="checkpoints/wiki-100M-sft/last.pt")
+    ap.add_argument("--tokenizer", default="data/wiki-100M/tokenizer.json")
     ap.add_argument("--device", default=None)
     ap.add_argument("--max-new-tokens", type=int, default=512)
     ap.add_argument("--temperature", type=float, default=0.7)
@@ -57,16 +64,20 @@ def main(argv: list[str] | None = None) -> None:
     model.load_state_dict(ckpt["model"])
     model.to(dev)
     tok = Tokenizer.from_file(args.tokenizer)
+
     for token in (USER, ASSISTANT, END):
         require_id(tok, token)
+
     end_id = require_id(tok, END)
     history: list[dict] = []
 
     def reply(text: str) -> str:
         history.append({"role": "user", "content": text})
         ids: list[int] = []
+
         for msg in history:
             ids += encode_message(tok, msg["role"], msg["content"])
+
         ids.append(require_id(tok, ASSISTANT))
         prompt = torch.tensor([ids], dtype=torch.long, device=dev)
         out = generate(
@@ -85,12 +96,15 @@ def main(argv: list[str] | None = None) -> None:
     if args.once is not None:
         print(reply(args.once))
         return
+
     print("ctrl-c to exit")
+
     while True:
         try:
             user = input("you> ")
         except (EOFError, KeyboardInterrupt):
             break
+
         print("bot> " + reply(user))
 
 

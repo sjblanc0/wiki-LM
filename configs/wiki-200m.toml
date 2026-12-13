@@ -20,7 +20,7 @@ dropout = 0.0
 
 [train]
 out_dir = "checkpoints/wiki-200M"
-data_dir = "data-mix"
+data_dir = "data/wiki-200M"
 batch_size = 4
 grad_accum = 32
 max_steps = 70000
@@ -28,8 +28,11 @@ warmup_steps = 1000
 lr = 4e-4
 min_lr_ratio = 0.1
 weight_decay = 0.1
+# Fits comfortably in 16 GB; fused fp32 AdamW is faster than 8-bit at this size.
+optimizer = "adamw"
 eval_interval = 1000
 eval_steps = 100
+eval_batch_size = 4
 log_interval = 10
 checkpoint_interval = 1000
 compile = true

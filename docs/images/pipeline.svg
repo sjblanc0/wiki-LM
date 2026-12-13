@@ -29,7 +29,7 @@
 
   <!-- cleaned jsonl -->
   <rect x="40" y="212" width="560" height="50" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
-  <text x="320" y="234" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">data/clean/ + data/clean-fineweb/</text>
+  <text x="320" y="234" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">data/sources/clean/ + data/sources/clean-fineweb/</text>
   <text x="320" y="252" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">≈37 GB JSONL · one doc per line</text>
 
   <line x1="320" y1="262" x2="320" y2="300" stroke="#57606a" marker-end="url(#ma)"/>
@@ -37,27 +37,27 @@
   <!-- tokenizer -->
   <rect x="120" y="300" width="400" height="52" rx="8" fill="#ddf4ff" stroke="#0969da"/>
   <text x="320" y="322" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#0969da">tokenize · 256 MB from each</text>
-  <text x="320" y="340" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">byte-BPE 32k → data-mix/tokenizer.json</text>
+  <text x="320" y="340" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">byte-BPE 32k → data/wiki-200M/tokenizer.json</text>
 
   <line x1="320" y1="352" x2="320" y2="390" stroke="#57606a" marker-end="url(#ma)"/>
 
   <!-- prepare -->
   <rect x="120" y="390" width="400" height="52" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
   <text x="320" y="412" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">prepare per source → uint16</text>
-  <text x="320" y="430" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">data/wiki/ + data/fineweb/ · ≈9.2 GB each</text>
+  <text x="320" y="430" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#57606a">data/sources/wiki/ + data/sources/fineweb/ · ≈9.2 GB each</text>
 
   <line x1="320" y1="442" x2="320" y2="480" stroke="#57606a" marker-end="url(#ma)"/>
 
   <!-- mix -->
   <rect x="120" y="480" width="400" height="52" rx="8" fill="#ddf4ff" stroke="#0969da"/>
   <text x="320" y="502" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#0969da">wikilm-mix · cap 4.6B tokens/source</text>
-  <text x="320" y="520" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">50/50 concatenation · data-mix/</text>
+  <text x="320" y="520" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">50/50 concatenation · data/wiki-200M/</text>
 
   <line x1="320" y1="532" x2="320" y2="570" stroke="#57606a" marker-end="url(#ma)"/>
 
   <!-- mixed bins -->
   <rect x="120" y="570" width="400" height="52" rx="8" fill="#dafbe1" stroke="#1a7f37"/>
-  <text x="320" y="592" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1a7f37">data-mix/train.bin</text>
+  <text x="320" y="592" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#1a7f37">data/wiki-200M/train.bin</text>
   <text x="320" y="610" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#1f2328">≈9.15B unique tokens · val 5k docs/source</text>
 
   <line x1="320" y1="622" x2="320" y2="660" stroke="#57606a" marker-end="url(#ma)"/>

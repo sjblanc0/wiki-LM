@@ -7,12 +7,24 @@
 
 # large, reproducible artifacts
 data/
-data-mix/
-data-xlarge/
 checkpoints/
 
 # local scratch plans
 .plans/
+
+# local training scratch (smoke, benchmark, and canary outputs) — never commit
+.tmp/
+
+# training / evaluation outputs outside data/ and checkpoints/
+logs/
+out/
+runs/
+artifacts/
+*.log
+*.pt
+*.bin
+*.safetensors
+*.tmp
 
 # python
 __pycache__/

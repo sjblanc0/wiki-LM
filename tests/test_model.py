@@ -22,11 +22,13 @@ def test_forward_shapes_and_loss():
 def test_causality():
     model = LM(tiny_cfg()).eval()
     x = torch.randint(0, 256, (1, 16))
+
     with torch.no_grad():
         a, _ = model(x)
         x2 = x.clone()
         x2[0, -1] = (x[0, -1] + 1) % 256
         b, _ = model(x2)
+
     assert torch.allclose(a[:, :-1], b[:, :-1], atol=1e-4)
 
 

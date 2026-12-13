@@ -17,10 +17,12 @@ def make_corpus(root: Path) -> Path:
     clean = root / "clean"
     clean.mkdir(parents=True)
     rng = random.Random(0)
+
     with (clean / "corpus-00000.jsonl").open("w") as fh:
         for _ in range(400):
             text = " ".join(rng.choice(WORDS) for _ in range(rng.randint(30, 80)))
             fh.write(json.dumps({"text": text}) + "\n")
+
     return clean
 
 

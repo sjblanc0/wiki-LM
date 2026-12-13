@@ -18,7 +18,7 @@ dropout = 0.0
 
 [train]
 out_dir = "checkpoints/wiki-100M"
-data_dir = "data"
+data_dir = "data/wiki-100M"
 # batch_size is the only VRAM knob; keep batch*grad_accum*max_seq_len = 131,072 constant
 # so the token budget is identical on any GPU. VRAM -> batch_size: 8GB=1, 12GB=2, 16GB=4,
 # 24GB=8, 40GB+=16..32 (with grad_accum = 131072 / (batch * 1024)).
@@ -29,8 +29,11 @@ warmup_steps = 1000
 lr = 6e-4
 min_lr_ratio = 0.1
 weight_decay = 0.1
+# Fits comfortably in 16 GB; fused fp32 AdamW is faster than 8-bit at this size.
+optimizer = "adamw"
 eval_interval = 1000
 eval_steps = 100
+eval_batch_size = 4
 log_interval = 10
 checkpoint_interval = 1000
 compile = true

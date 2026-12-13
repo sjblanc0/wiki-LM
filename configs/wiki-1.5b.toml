@@ -1,0 +1,46 @@
+# massive (1.5B, cloud-only): ~1.51B params (32 layers x 2048 dim, GQA 4:1, tied
+# embeddings). Trains 231,000 steps x 131,072 tok/step = 30.28B tokens over data/wiki-650M
+# (the same ~34B corpus as the 650M; `make data size=large`): 20.05 tok/param, at least
+# the Chinchilla optimum (20) for this size (~2.7e20 FLOPs), unlike the smaller models,
+# which are deliberately overtrained. The corpus (~34B, incl. Cosmopedia v2) is larger
+# than the budget, so all 30.28B tokens are unique - no repeats.
+# CLOUD-ONLY: fp32 params + grads ~= 12 GB; fp32 AdamW state ~= 12 GB. 8-bit AdamW states
+# ~= 3 GB, so the tested local recipe scales to batch 8 x accum 16 (same 131,072 tok/step)
+# on an 80 GB H100; batch 4 x accum 32 is the fallback if a cloud smoke shows OOM.
+# `make train size=massive` refuses below 40 GB free VRAM. Reference rented box: 1x H100
+# 80 GB; 8x H100 would need FSDP, which this repo does not have. Checkpoints are ~18 GB
+# each; last.pt every 1k steps, step archives every 20k (~13 files, ~235 GB); a spot
+# preemption loses at most ~1k steps.
+
+[model]
+vocab_size = 32768
+dim = 2048
+n_layers = 32
+n_heads = 16
+n_kv_heads = 4
+ffn_mult = 2.75
+max_seq_len = 1024
+rope_theta = 10000.0
+norm_eps = 1e-5
+tie_embeddings = true
+dropout = 0.0
+
+[train]
+out_dir = "checkpoints/wiki-1.5B"
+data_dir = "data/wiki-650M"
+batch_size = 8
+grad_accum = 16
+max_steps = 231000
+warmup_steps = 2000
+lr = 1.5e-4
+min_lr_ratio = 0.1
+weight_decay = 0.1
+optimizer = "adamw8bit"
+eval_interval = 1000
+eval_steps = 100
+eval_batch_size = 4
+log_interval = 10
+checkpoint_interval = 1000
+archive_interval = 20000
+compile = true
+seed = 1337

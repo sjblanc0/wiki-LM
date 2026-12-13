@@ -56,6 +56,7 @@ def test_render_and_mask(tmp_path):
     for i, target in enumerate(y):
         if target in (user_id, asst_id):
             raise AssertionError(f"target {target} at {i} should be masked")
+
     # the assistant content and the terminating token are supervised
     assert any(t != -1 for t in y)
     assert y[-1] == end_id

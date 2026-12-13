@@ -43,3 +43,13 @@ def test_parallel_matches_sequential(tmp_path):
     assert (seq["train_tokens"], seq["val_tokens"]) == (par["train_tokens"], par["val_tokens"])
     assert par["docs"] == 10 and par["val_docs"] == 3
     assert (tmp_path / "par" / "train.bin").stat().st_size == 2 * par["train_tokens"]
+
+
+def test_skips_complete_output(tmp_path, capsys):
+    build_corpus(tmp_path)
+    run(tmp_path, tmp_path / "out", workers=1)
+    before = (tmp_path / "out" / "train.bin").read_bytes()
+
+    run(tmp_path, tmp_path / "out", workers=1)
+    assert (tmp_path / "out" / "train.bin").read_bytes() == before
+    assert "skip:" in capsys.readouterr().out

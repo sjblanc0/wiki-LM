@@ -9,6 +9,7 @@ dependencies = [
   "tokenizers>=0.20",
   "huggingface_hub>=0.26",
   "pyarrow>=17",
+  "bitsandbytes>=0.50.2",
 ]
 
 [[tool.uv.index]]

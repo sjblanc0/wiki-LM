@@ -1,10 +1,17 @@
-# xlarge (650M): the practical local max on 16 GB (~683M params, 24 x 1536, GQA 3:1,
-# tied embeddings). fp32 params + grads + AdamW ~= 10.9 GB; batch 1 activations ~3 GB,
-# so it fits 16 GB with batch 1 + grad_accum 128. Needs a 1-step smoke; if it OOMs,
-# drop to 600M (or trim the batch/seq).
-# data-xlarge (~30B: Wikipedia + FineWeb-Edu + OpenWebMath + code + manpages) via
-# `make data size=xlarge`; 227,000 steps = one pass. ~3 weeks on the 4080 SUPER.
-# Checkpoints are ~7.9 GB each; the 5k interval keeps ~45 files (~355 GB) over the run.
+# large (650M): the practical local max on 16 GB (~683M params, 24 x 1536, GQA 3:1,
+# tied embeddings). Tested config: batch 8 x accum 16, gradient checkpointing, and
+# 8-bit AdamW. Measured 14,483 tok/s versus 9,673 tok/s for batch 1 + fp32 AdamW
+# (1.50x); peak 11,739 MiB total GPU memory in the smoke. Batch 16 x accum 8 is slower
+# (14,286 tok/s) and peaks at 14,147 MiB; batch 32 x accum 4 OOMs. Keep
+# batch*grad_accum*1024 = 131,072 so the effective batch and LR schedule are unchanged.
+# Gradient checkpointing stays required for memory headroom. eval_batch_size=1 with
+# eval_steps=100 preserves the original 100 validation windows at any training batch.
+# data/wiki-650M (~34B: Wikipedia + FineWeb-Edu + OpenWebMath + StarCoderData Python +
+# manpages + English Wikisource + Cosmopedia v2) via `make data size=large`; 258,000
+# steps = 33.8B tokens (one pass over the corpus, no repeats). ~27.0 days at the measured
+# rate on the 4080 SUPER.
+# last.pt is rewritten every 1k steps; step-* archives land every 20k (~13 files, ~105 GB),
+# so an interrupt loses at most ~1k steps (a few hours).
 
 [model]
 vocab_size = 32768
@@ -21,17 +28,21 @@ dropout = 0.0
 
 [train]
 out_dir = "checkpoints/wiki-650M"
-data_dir = "data-xlarge"
-batch_size = 1
-grad_accum = 128
-max_steps = 227000
+data_dir = "data/wiki-650M"
+batch_size = 8
+grad_accum = 16
+grad_checkpoint = true
+optimizer = "adamw8bit"
+max_steps = 258000
 warmup_steps = 1000
 lr = 3e-4
 min_lr_ratio = 0.1
 weight_decay = 0.1
 eval_interval = 1000
 eval_steps = 100
+eval_batch_size = 1
 log_interval = 10
-checkpoint_interval = 5000
+checkpoint_interval = 1000
+archive_interval = 20000
 compile = true
 seed = 1337

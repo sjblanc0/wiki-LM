@@ -20,13 +20,14 @@ probability distribution over the next token, trained with cross-entropy.
 | `rope_theta` | 10000 | RoPE base |
 | `tie_embeddings` | true | input embeddings == output head weights |
 
-Three sizes share the architecture (the diagram shows the 100M variant):
+Four sizes share the architecture (the diagram shows the 100M variant):
 
 | config | dim | layers | heads / KV | ffn | params |
 |---|---|---|---|---|---|
 | `wiki-100m` (small) | 768 | 12 | 12 / 4 | 2048 | ≈100.7M |
 | `wiki-200m` (medium) | 1024 | 15 | 16 / 4 | 2816 | ≈202.7M |
-| `wiki-650m` (xlarge) | 1536 | 24 | 12 / 4 | 4224 | ≈683M |
+| `wiki-650m` (large) | 1536 | 24 | 12 / 4 | 4224 | ≈683M |
+| `wiki-1.5b` (massive) | 2048 | 32 | 16 / 4 | 5632 | ≈1.51B |
 
 ## The forward pass
 
@@ -135,7 +136,7 @@ Better quality-per-FLOP than the older ReLU/GELU MLPs (the PaLM/Llama finding).
 `tok_emb` (input embedding, 32768 × 768) and `lm_head` (output projection, 768 × 32768)
 share the same weight matrix — the output head is the transpose of the input embedding.
 Saves ~25.2M parameters (≈25% of the model) with no measured quality loss, standard below
-~1B params.
+~1B params; all four sizes here tie them, including the 1.5B.
 
 ---
 

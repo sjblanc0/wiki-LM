@@ -18,28 +18,35 @@ def generate(model: LM, tok: Tokenizer, prompt: str, *, max_new_tokens: int = 20
     ids = tok.encode(prompt, add_special_tokens=False).ids or [tok.token_to_id(EOT)]
     idx = torch.tensor([ids], dtype=torch.long, device=device)
     eot = tok.token_to_id(EOT)
+
     for _ in range(max_new_tokens):
         logits, _ = model(idx[:, -model.cfg.max_seq_len :])
         logits = logits[:, -1, :].float()
+
         if temperature <= 0:
             nxt = logits.argmax(-1, keepdim=True)
         else:
             logits = logits / temperature
+
             if top_k > 0:
                 k = min(top_k, logits.size(-1))
                 cut = torch.topk(logits, k).values[:, -1:]
                 logits = logits.masked_fill(logits < cut, float("-inf"))
+
             nxt = torch.multinomial(torch.softmax(logits, dim=-1), num_samples=1)
+
         idx = torch.cat([idx, nxt], dim=1)
+
         if eot is not None and nxt.item() == eot:
             break
+
     return tok.decode(idx[0].tolist())
 
 
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Sample from a checkpoint")
-    ap.add_argument("--ckpt", default="checkpoints/wiki-100m/last.pt")
-    ap.add_argument("--tokenizer", default="data/tokenizer.json")
+    ap.add_argument("--ckpt", default="checkpoints/wiki-100M/last.pt")
+    ap.add_argument("--tokenizer", default="data/wiki-100M/tokenizer.json")
     ap.add_argument("--prompt", default="The history of")
     ap.add_argument("--max-new-tokens", type=int, default=200)
     ap.add_argument("--temperature", type=float, default=0.8)

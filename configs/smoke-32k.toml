@@ -11,7 +11,7 @@ max_seq_len = 256
 
 [train]
 out_dir = "checkpoints/smoke-32k"
-data_dir = "data"
+data_dir = "data/wiki-100M"
 batch_size = 4
 grad_accum = 2
 max_steps = 100

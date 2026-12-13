@@ -19,6 +19,7 @@ def test_iter_jsonl_reads_gzip_and_plain(tmp_path):
     plain = tmp_path / "a.jsonl"
     plain.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
     gz = tmp_path / "a.json.gz"
+
     with gzip.open(gz, "wt", encoding="utf-8") as fh:
         fh.write("\n".join(json.dumps(r) for r in rows) + "\n")
 

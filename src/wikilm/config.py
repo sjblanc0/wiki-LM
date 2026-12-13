@@ -28,6 +28,7 @@ class TrainConfig:
     dtype: str = "auto"
     batch_size: int = 4
     grad_accum: int = 32
+    tokens_per_step: int = 131072
     max_steps: int = 45000
     warmup_steps: int = 1000
     lr: float = 6e-4
@@ -38,8 +39,12 @@ class TrainConfig:
     grad_clip: float = 1.0
     eval_interval: int = 1000
     eval_steps: int = 100
+    eval_batch_size: int = 0
     log_interval: int = 10
     checkpoint_interval: int = 1000
+    archive_interval: int = 0
+    grad_checkpoint: bool = False
+    optimizer: str = "adamw"
     compile: bool = False
     seed: int = 1337
 

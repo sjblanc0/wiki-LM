@@ -1,0 +1,54 @@
+# SFT for the 650M (local, 16 GB). Scaled data: SmolTalk magpie-ultra (6 shards) and
+# UltraChat-200k (3 shards), deduped across sources, deterministic split with 1,000 held
+# out. `make sft-650m`; chat with `make chat-650m`. Batch 2 x accum 16 = 32,768 tok/step;
+# 8-bit AdamW + gradient checkpointing fit 16 GB. eval_steps=10 preserves the same 20
+# validation examples as the old batch-1/eval-20 setup.
+# Rule: conversations >1024 tokens are skipped, never truncated.
+
+[sft]
+base_ckpt = "checkpoints/wiki-650M/last.pt"
+tokenizer = "data/wiki-650M/tokenizer.json"
+data_dir = "data/sft"
+out_dir = "checkpoints/wiki-650M-sft"
+max_seq_len = 1024
+val_docs = 1000
+batch_size = 2
+grad_accum = 16
+epochs = 2
+lr = 2e-5
+min_lr_ratio = 0.1
+warmup_steps = 100
+weight_decay = 0.0
+grad_clip = 1.0
+optimizer = "adamw8bit"
+grad_checkpoint = true
+eval_interval = 500
+eval_steps = 10
+log_interval = 10
+compile = false
+seed = 1337
+
+[[sft.datasets]]
+name = "smoltalk"
+repo = "HuggingFaceTB/smoltalk"
+revision = "5feaf2fd3ffca7c237fc38d1861bc30365d48ffa"
+files = [
+  "data/smol-magpie-ultra/train-00000-of-00006.parquet",
+  "data/smol-magpie-ultra/train-00001-of-00006.parquet",
+  "data/smol-magpie-ultra/train-00002-of-00006.parquet",
+  "data/smol-magpie-ultra/train-00003-of-00006.parquet",
+  "data/smol-magpie-ultra/train-00004-of-00006.parquet",
+  "data/smol-magpie-ultra/train-00005-of-00006.parquet",
+]
+limit = 150000
+
+[[sft.datasets]]
+name = "ultrachat"
+repo = "HuggingFaceH4/ultrachat_200k"
+revision = "8049631c405ae6576f93f445c6b8166f76f5505a"
+files = [
+  "data/train_sft-00000-of-00003-a3ecf92756993583.parquet",
+  "data/train_sft-00001-of-00003-0a1804bcb6ae68c6.parquet",
+  "data/train_sft-00002-of-00003-ee46ed25cfae92c6.parquet",
+]
+limit = 150000

@@ -24,6 +24,7 @@ def test_mix_caps_and_orders(tmp_path):
     tok_path = str(tok_dir / "tokenizer.json")
 
     prepared = []
+
     for src, name in ((c1, "p1"), (c2, "p2")):
         out = tmp_path / name
         prepare.main([

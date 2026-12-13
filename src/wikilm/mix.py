@@ -13,22 +13,29 @@ def parse_caps(spec: str, n: int) -> list[int]:
     """One cap for all sources, or a comma-separated cap per source (0 = all)."""
     parts = [p.strip() for p in str(spec).replace("_", "").split(",") if p.strip()]
     caps = [int(float(p)) for p in parts]
+
     if len(caps) == 1:
         return caps * n
+
     if len(caps) == n:
         return caps
+
     raise SystemExit(f"--tokens has {len(caps)} values for {n} sources")
 
 
 def copy_prefix(src: Path, dst, max_bytes: int) -> int:
     copied = 0
+
     with src.open("rb") as fh:
         while copied < max_bytes:
             chunk = fh.read(min(8 << 20, max_bytes - copied))
+
             if not chunk:
                 break
+
             dst.write(chunk)
             copied += len(chunk)
+
     return copied
 
 
@@ -45,9 +52,11 @@ def main(argv: list[str] | None = None) -> None:
     caps = parse_caps(args.tokens, len(sources))
     vocab = sources[0][1]["vocab_size"]
     eot = sources[0][1]["eot_id"]
+
     for d, m in sources:
         if m["vocab_size"] != vocab:
             raise SystemExit(f"{d}: vocab {m['vocab_size']} != {vocab}")
+
         if m["eot_id"] != eot:
             raise SystemExit(f"{d}: eot_id {m['eot_id']} != {eot}")
 
@@ -61,12 +70,16 @@ def main(argv: list[str] | None = None) -> None:
             cap = min(m["train_tokens"], caps[i]) if caps[i] else m["train_tokens"]
             need = cap * 2
             copied = copy_prefix(d / "train.bin", ft, need)
+
             if copied != need:
                 raise SystemExit(f"{d}/train.bin has fewer than {cap} tokens")
+
             val_need = m["val_tokens"] * 2
             val_copied = copy_prefix(d / "val.bin", fv, val_need)
+
             if val_copied != val_need:
                 raise SystemExit(f"{d}/val.bin has fewer than {m['val_tokens']} tokens")
+
             total_train += cap
             total_val += m["val_tokens"]
             total_docs += m["docs"]

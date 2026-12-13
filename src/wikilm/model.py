@@ -5,6 +5,7 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from torch.utils.checkpoint import checkpoint
 
 from .config import ModelConfig
 
@@ -39,8 +40,10 @@ def apply_rope(x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.T
 class Attention(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
+
         if cfg.dim % cfg.n_heads or cfg.n_heads % cfg.n_kv_heads:
             raise ValueError("dim/n_heads/n_kv_heads must divide evenly")
+
         self.n_heads = cfg.n_heads
         self.n_kv_heads = cfg.n_kv_heads
         self.head_dim = cfg.dim // cfg.n_heads
@@ -58,9 +61,11 @@ class Attention(nn.Module):
         q = apply_rope(q, cos[:t], sin[:t])
         k = apply_rope(k, cos[:t], sin[:t])
         reps = self.n_heads // self.n_kv_heads
+
         if reps > 1:
             k = k.repeat_interleave(reps, dim=1)
             v = v.repeat_interleave(reps, dim=1)
+
         y = F.scaled_dot_product_attention(
             q, k, v, is_causal=True, dropout_p=self.dropout if self.training else 0.0
         )
@@ -97,15 +102,18 @@ class LM(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.cfg = cfg
+        self.grad_checkpoint = False
         self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.dim)
         self.drop = nn.Dropout(cfg.dropout)
         self.blocks = nn.ModuleList(Block(cfg) for _ in range(cfg.n_layers))
         self.norm_f = RMSNorm(cfg.dim, cfg.norm_eps)
         self.lm_head = nn.Linear(cfg.dim, cfg.vocab_size, bias=False)
+
         if cfg.tie_embeddings:
             self.lm_head.weight = self.tok_emb.weight
 
         self.apply(self._init_weights)
+
         for name, p in self.named_parameters():
             if name.endswith(("o_proj.weight", "w2.weight")):
                 nn.init.normal_(p, mean=0.0, std=0.02 / math.sqrt(2 * cfg.n_layers))
@@ -114,6 +122,7 @@ class LM(nn.Module):
     def _init_weights(module: nn.Module):
         if isinstance(module, nn.Linear):
             nn.init.normal_(module.weight, mean=0.0, std=0.02)
+
             if module.bias is not None:
                 nn.init.zeros_(module.bias)
         elif isinstance(module, nn.Embedding):
@@ -123,14 +132,21 @@ class LM(nn.Module):
         _, t = idx.shape
         cos, sin = build_rope(t, self.cfg.dim // self.cfg.n_heads, self.cfg.rope_theta, idx.device)
         x = self.drop(self.tok_emb(idx))
+
         for block in self.blocks:
-            x = block(x, cos, sin)
+            if self.grad_checkpoint and self.training:
+                x = checkpoint(block, x, cos, sin, use_reentrant=False)
+            else:
+                x = block(x, cos, sin)
+
         logits = self.lm_head(self.norm_f(x))
         loss = None
+
         if targets is not None:
             loss = F.cross_entropy(
                 logits.view(-1, logits.size(-1)), targets.reshape(-1), ignore_index=-1
             )
+
         return logits, loss
 
     def num_params(self) -> int:
