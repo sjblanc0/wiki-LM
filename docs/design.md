@@ -77,10 +77,10 @@ sample of the cleaned text, 256 MB from each corpus (512 MB in total). Four
 of the ids are special tokens, and their order matters because everything
 downstream depends on it:
 
-- `0` — `<|endoftext|>`, the document separator used in pretraining
-- `1` — `<|user|>`
-- `2` — `<|assistant|>`
-- `3` — `<|end|>`, which ends an assistant turn (see §6)
+- `0`: `<|endoftext|>`, the document separator used in pretraining
+- `1`: `<|user|>`
+- `2`: `<|assistant|>`
+- `3`: `<|end|>`, which ends an assistant turn (see §6)
 
 The 200M and large corpora use this mixed tokenizer, written to
 `data/wiki-200M/tokenizer.json`. The original 100M model used a
@@ -163,7 +163,7 @@ Where the 100M parameters go:
 | Component | Shape | Params |
 |---|---|---|
 | tok_emb (tied) | 32768 × 768 | 25,165,824 |
-| — per block — | | |
+| per block | | |
 | q_proj | 768 × 768 | 589,824 |
 | k_proj | 768 × 256 | 196,608 |
 | v_proj | 768 × 256 | 196,608 |
@@ -412,8 +412,9 @@ rather than training on something subtly wrong:
 
 - The toolchain (uv binary, Python 3.12, wheel cache, virtualenv) lives
   inside the project directory. Nothing is installed globally.
-- `uv.lock` pins every dependency, and the optional Docker image builds from
-  the same lock on a digest-pinned base (`nvidia/cuda:12.8.1-cudnn-devel`).
+- Dependency versions are specified in `pyproject.toml`; `uv.lock` is generated
+  locally (by setup and by the Docker build) and is not committed. The Docker
+  image builds on a digest-pinned base (`nvidia/cuda:12.8.1-cudnn-devel`).
 - Datasets are pinned to git revisions (Wikipedia `b04c8d1c…`, FineWeb-Edu
   `87f09149…`), and each `manifest.json` records what was actually
   downloaded.

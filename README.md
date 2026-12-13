@@ -139,7 +139,8 @@ Everything the build and training need lives in this directory:
 | dataset | `data/sources/raw/` and `data/sources/clean/` |
 | checkpoints | `checkpoints/` |
 
-Dependencies are pinned in `uv.lock`, which the Docker image also uses.
+Dependency versions are specified in `pyproject.toml`. `uv.lock` is generated
+locally by setup (and by the Docker build) and is not committed.
 Dataset revisions are pinned too, and `data/sources/clean/manifest.json`
 records what was downloaded. The train/val split is deterministic (the first
 5,000 cleaned documents go to validation), seeds are fixed in the configs,

@@ -7,7 +7,7 @@
     </marker>
   </defs>
 
-  <text x="40" y="26" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#1f2328">wiki-LM — data + training pipeline (200M mix)</text>
+  <text x="40" y="26" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#1f2328">wiki-LM: data + training pipeline (200M mix)</text>
 
   <!-- sources -->
   <rect x="40" y="50" width="270" height="56" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>

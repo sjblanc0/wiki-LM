@@ -1,4 +1,4 @@
-# wiki-LM — Model Architecture
+# wiki-LM: model architecture
 
 An overview of the decoder-only model in `configs/wiki-100m.toml` and `src/wikilm/model.py`.
 Companion to `design.md` §4 (which has the diagram); this file explains what each
@@ -40,13 +40,13 @@ logits = lm_head(rmsnorm(h))            # (B,T,768) -> (B,T,32768)
 loss   = cross_entropy(logits, x[:, 1:])  # predict next token
 ```
 
-Two residual (skip) connections per block — the dotted arrows in the diagram. Each
+Two residual (skip) connections per block (the dotted arrows in the diagram). Each
 sub-layer is wrapped as `x ← x + sublayer(norm(x))` (pre-norm). The residuals are what
 let gradients flow through 12+ blocks without vanishing.
 
 ---
 
-## RMSNorm — root-mean-square normalization
+## RMSNorm: root-mean-square normalization
 
 ```text
 RMSNorm(x) = (x / sqrt(mean(x²) + ε)) ⊙ γ
@@ -59,7 +59,7 @@ stable.
 
 ---
 
-## RoPE — rotary position embedding
+## RoPE: rotary position embedding
 
 Position is injected by **rotating pairs of Q/K dimensions** by an angle proportional to
 token position, rather than adding a position vector.
@@ -83,7 +83,7 @@ generalizes to sequence lengths beyond those seen in training.
 
 ---
 
-## GQA — grouped-query attention
+## GQA: grouped-query attention
 
 Multi-head attention has one K/V head per query head. GQA **shares** a smaller number of
 K/V heads across the query heads.
@@ -96,7 +96,7 @@ negligible quality loss. The trade-off knob is `n_kv_heads`.
 
 ---
 
-## SDPA — scaled dot-product attention (causal)
+## SDPA: scaled dot-product attention (causal)
 
 The attention core, computed per head:
 
@@ -104,7 +104,7 @@ $$A = \mathrm{softmax}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$$
 
 - The $\frac{1}{\sqrt{d_k}}$ scaling keeps softmax logits from saturating.
 - Causal masking sets the upper triangle of $QK^\top$ to $-\infty$, so position $t$
-  attends only to positions $\le t$ — required for next-token prediction.
+  attends only to positions $\le t$, as required for next-token prediction.
 - In PyTorch it's one fused call, `F.scaled_dot_product_attention(q, k, v, is_causal=True)`,
   which dispatches to the FlashAttention backend on CUDA.
 
@@ -134,7 +134,7 @@ Better quality-per-FLOP than the older ReLU/GELU MLPs (the PaLM/Llama finding).
 ## Tied embeddings
 
 `tok_emb` (input embedding, 32768 × 768) and `lm_head` (output projection, 768 × 32768)
-share the same weight matrix — the output head is the transpose of the input embedding.
+share the same weight matrix: the output head is the transpose of the input embedding.
 Saves ~25.2M parameters (≈25% of the model) with no measured quality loss, standard below
 ~1B params; all four sizes here tie them, including the 1.5B.
 
@@ -147,7 +147,7 @@ Each piece is a deliberate, well-cited choice from the 2023–2025 decoder linea
 causal SDPA. Together they maximize quality-per-FLOP and trainability at the ~100M scale,
 which is what makes a single-GPU Wikipedia pretrain tractable.
 
-## Conversational fine-tuning — what changes
+## Conversational fine-tuning: what changes
 
 Nothing in the architecture above changes. SFT adds no layers, no parameters, and does not
 resize the embedding matrix. Three things change:

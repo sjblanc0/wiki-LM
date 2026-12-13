@@ -10,11 +10,11 @@
     </marker>
   </defs>
 
-  <text x="130" y="24" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#1f2328">wiki-LM — decoder (× 12 blocks)</text>
+  <text x="130" y="24" font-family="system-ui,sans-serif" font-size="15" font-weight="700" fill="#1f2328">wiki-LM: decoder (× 12 blocks)</text>
 
   <!-- 1. input -->
   <rect x="130" y="40" width="330" height="34" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
-  <text x="295" y="61" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">input  idx — B × T (int64)</text>
+  <text x="295" y="61" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" fill="#1f2328">input idx: B × T (int64)</text>
 
   <line x1="295" y1="74" x2="295" y2="96" stroke="#57606a" marker-end="url(#ma)"/>
 

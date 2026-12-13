@@ -17,8 +17,8 @@ RUN apt-get update \
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 
 WORKDIR /work
-COPY pyproject.toml uv.lock ./
-RUN uv python install 3.12 && uv sync --frozen --no-install-project
+COPY pyproject.toml ./
+RUN uv python install 3.12 && uv lock && uv sync --no-install-project
 
 COPY . .
 RUN uv sync --frozen

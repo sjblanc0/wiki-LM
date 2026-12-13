@@ -1,9 +1,10 @@
-# local toolchain (uv binary, Python, venv, caches) — never commit
+# local toolchain (uv binary, Python, venv, caches): never commit
 .tools/
 .python/
 .uv-cache/
 .venv/
 .cache/
+uv.lock
 
 # large, reproducible artifacts
 data/
@@ -12,7 +13,7 @@ checkpoints/
 # local scratch plans
 .plans/
 
-# local training scratch (smoke, benchmark, and canary outputs) — never commit
+# local training scratch (smoke, benchmark, and canary outputs): never commit
 .tmp/
 
 # training / evaluation outputs outside data/ and checkpoints/
