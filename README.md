@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="Wiki-LM" width="720">
+</p>
+
 # wiki-LM
 
 wiki-LM is a small language model I train from scratch. It models a Llama-style
@@ -167,3 +171,10 @@ docker run --gpus all --rm -it \
 
 You will need the NVIDIA container toolkit on the host, plus a working
 driver.
+
+## License and assets
+
+The code in this repo is for personal use. The banner uses the
+[Wikipedia logo](https://commons.wikimedia.org/wiki/File:Wikipedia-logo-v2.svg),
+which is a trademark of the Wikimedia Foundation. All use is under the
+Wikimedia Foundation's terms.
